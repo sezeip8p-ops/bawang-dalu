@@ -574,6 +574,38 @@ test('recruit logs governance drop, pingyuan routes via puyang instead of chenli
   assert.ok(logs.some(m => m.includes('超出本回合移动范围')));
 });
 
+test('exhausted city natively disables general-consuming command buttons and recruit copy states ceil(250) rule', () => {
+  const { engine, ui, document } = fixture();
+  const makeBtn = action => {
+    const classes = new Set();
+    return {
+      dataset: { action }, disabled: false, title: '',
+      classList: { toggle(c, v) { v ? classes.add(c) : classes.delete(c); }, contains: c => classes.has(c) }
+    };
+  };
+  const buttons = [makeBtn('attack'), makeBtn('develop_land'), makeBtn('recruit_troops'), makeBtn('trade_rice'), makeBtn('transport')];
+  document.querySelectorAll = sel => (sel === '.cmd-btn' ? buttons : []);
+
+  // Initially generals are ready -> none disabled
+  ui.renderSidePanel();
+  assert.equal(buttons[0].disabled, false);
+  assert.equal(buttons[1].disabled, false);
+  assert.equal(buttons[2].disabled, false);
+
+  // Recruit modal copy states exact ceil-per-250 rule
+  ui.openRecruitModal('pingyuan');
+  assert.match(document.getElementById('modal-body').innerHTML, /每 250 人扣 1 点统治，不足 250 人按 250 人算/);
+
+  // Mark all generals in pingyuan as acted -> general-consuming buttons become genuinely disabled
+  engine.getCityGenerals('pingyuan').forEach(g => { g.acted = true; });
+  ui.renderSidePanel();
+  assert.equal(buttons[0].disabled, true);  // attack
+  assert.equal(buttons[1].disabled, true);  // develop_land
+  assert.equal(buttons[2].disabled, true);  // recruit_troops
+  assert.equal(buttons[3].disabled, false); // trade_rice does not require an idle general
+  assert.equal(buttons[4].disabled, false); // transport does not require an idle general
+});
+
 test('duel refusal clamps morale at 0 and ends engagement immediately when morale drops below 15', () => {
   const { context } = fixture();
   context.Math.random = () => 0;

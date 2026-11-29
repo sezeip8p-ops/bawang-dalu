@@ -583,7 +583,7 @@ test('exhausted city natively disables general-consuming command buttons and rec
       classList: { toggle(c, v) { v ? classes.add(c) : classes.delete(c); }, contains: c => classes.has(c) }
     };
   };
-  const buttons = [makeBtn('attack'), makeBtn('develop_land'), makeBtn('recruit_troops'), makeBtn('trade_rice'), makeBtn('transport')];
+  const buttons = [makeBtn('attack'), makeBtn('develop_land'), makeBtn('recruit_troops'), makeBtn('auto_manage'), makeBtn('trade_rice'), makeBtn('transport')];
   document.querySelectorAll = sel => (sel === '.cmd-btn' ? buttons : []);
 
   // Initially generals are ready -> none disabled
@@ -591,19 +591,78 @@ test('exhausted city natively disables general-consuming command buttons and rec
   assert.equal(buttons[0].disabled, false);
   assert.equal(buttons[1].disabled, false);
   assert.equal(buttons[2].disabled, false);
+  assert.equal(buttons[3].disabled, false);
 
   // Recruit modal copy states exact ceil-per-250 rule
   ui.openRecruitModal('pingyuan');
   assert.match(document.getElementById('modal-body').innerHTML, /每 250 人扣 1 点统治，不足 250 人按 250 人算/);
 
-  // Mark all generals in pingyuan as acted -> general-consuming buttons become genuinely disabled
+  // Mark all generals in pingyuan as acted -> general-consuming buttons (including auto_manage) become genuinely disabled
   engine.getCityGenerals('pingyuan').forEach(g => { g.acted = true; });
   ui.renderSidePanel();
   assert.equal(buttons[0].disabled, true);  // attack
   assert.equal(buttons[1].disabled, true);  // develop_land
   assert.equal(buttons[2].disabled, true);  // recruit_troops
-  assert.equal(buttons[3].disabled, false); // trade_rice does not require an idle general
-  assert.equal(buttons[4].disabled, false); // transport does not require an idle general
+  assert.equal(buttons[3].disabled, true);  // auto_manage
+  assert.equal(buttons[4].disabled, false); // trade_rice does not require an idle general
+  assert.equal(buttons[5].disabled, false); // transport does not require an idle general
+});
+
+test('conquering a 6+ general city displaces unengaged garrison, prisoner modal is non-dismissible, undefended player city falls without 0-unit battle, and tiny squads do not inflate to 100', () => {
+  const { context, engine, ui, document } = fixture();
+
+  // 1. Tiny squad (20 troops) retreating from battle stays 20, never inflates to 100
+  const jy = engine.getGeneral('g_jianyong');
+  jy.troops = 20;
+  engine.applyBattleResult({
+    winner: 'defender', targetCityId: 'nanpi', fromCityId: 'pingyuan',
+    attackerFactionId: 'liubei', defenderFactionId: 'yuanshao',
+    attackerStats: [{ id: 'g_jianyong', troops: 20, expGained: 10 }],
+    defenderStats: [], remainingAttackerFood: 100, remainingDefenderFood: 400, capturedGeneralIds: []
+  });
+  assert.equal(engine.getGeneral('g_jianyong').troops, 20);
+
+  // 2. Conquering a city with 6 garrisoned defenders displaces the 6th unengaged defender too
+  const yuanshaoGens = Object.values(engine.state.generals).filter(g => g.faction === 'yuanshao');
+  yuanshaoGens.forEach(g => { g.city = 'nanpi'; });
+  assert.ok(yuanshaoGens.length >= 6);
+  const engaged5 = yuanshaoGens.slice(0, 5);
+  const sixth = yuanshaoGens[5];
+  engine.applyBattleResult({
+    winner: 'attacker', targetCityId: 'nanpi', fromCityId: 'pingyuan',
+    attackerFactionId: 'liubei', defenderFactionId: 'yuanshao',
+    attackerStats: [{ id: 'g_liubei', troops: 800, expGained: 40 }],
+    defenderStats: engaged5.map(g => ({ id: g.id, troops: 200, expGained: 20 })),
+    remainingAttackerFood: 300, remainingDefenderFood: 0, capturedGeneralIds: []
+  });
+  assert.equal(engine.getCity('nanpi').owner, 'liubei');
+  assert.notEqual(sixth.city, 'nanpi'); // 6th defender displaced cleanly to ye instead of ghosting in nanpi
+  assert.equal(sixth.city, 'ye');
+
+  // 3. Prisoner disposition modal cannot be dismissed via X/backdrop
+  ui.renderAll = () => {};
+  ui.processPrisonerQueue(['g_yanliang'], 'nanpi');
+  assert.equal(ui.modalDismissible, false);
+  assert.equal(ui.closeModal(), false);
+  document.getElementById('modal-footer').children[0].listeners.click(); // Recruit
+  assert.equal(engine.getGeneral('g_yanliang').faction, 'liubei');
+  assert.equal(document.getElementById('modal-overlay').classList.contains('hidden'), true);
+
+  // 4. Undefended player city (0 generals) attacked by AI falls immediately without launching a 0-defender battle
+  const f2 = fixture();
+  f2.context.Math.random = () => 0; // Ensure AI triggers attack
+  f2.engine.state.month = 4;
+  // Move all liubei generals out of pingyuan into beihai (making pingyuan a 0-general player city)
+  f2.engine.getCity('beihai').owner = 'liubei';
+  f2.engine.getCityGenerals('pingyuan').forEach(g => { g.city = 'beihai'; });
+  // Ensure yuanshao at nanpi attacks pingyuan (not empty cities)
+  f2.engine.getCity('youzhou').owner = 'yuanshao';
+  f2.engine.getCity('nanpi').food = 1200;
+  // Restore real runAITurns (fixture mocked it to () => null)
+  delete f2.engine.runAITurns;
+  const pending = f2.engine.runAITurns();
+  assert.equal(pending, null); // No 0-unit defense battle queued
+  assert.notEqual(f2.engine.getCity('pingyuan').owner, 'liubei'); // Undefended city fell directly
 });
 
 test('duel refusal clamps morale at 0 and ends engagement immediately when morale drops below 15', () => {

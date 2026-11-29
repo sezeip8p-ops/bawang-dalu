@@ -380,12 +380,14 @@
       city.gold -= goldCost;
       city.food -= foodCost;
       city.pop -= actual;
+      const prevGov = city.gov;
       city.gov = clamp(city.gov - Math.ceil(actual / 250), 20, 100);
+      const govDrop = prevGov - city.gov;
       gen.troops += actual;
       this.gainExp(gen, 15);
       this.markOrderUsed(genId);
 
-      const msg = `${gen.name}在${city.name}招募精兵 ${actual} 人（现统兵 ${gen.troops}）。`;
+      const msg = `${gen.name}在${city.name}招募精兵 ${actual} 人（现统兵 ${gen.troops}）${govDrop > 0 ? `，统治度 -${govDrop}（现 ${city.gov}）` : ''}。`;
       this.addLog(msg, 'good');
       return { ok: true, msg };
     }

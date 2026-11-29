@@ -28,6 +28,7 @@
       };
       this.events = [];
       this.shots = [];
+      this.contacted = false;
       this.deploy('attacker', 'scale');
       this.deploy('defender', defender.troopType === 'archer' || terrain === 'castle' ? 'circle' : 'scale');
     }
@@ -133,6 +134,7 @@
       }
       for (const squad of all) {
         const loss = Math.min(squad.troops, damage.get(squad.id) || 0);
+        if (loss > 0) this.contacted = true;
         squad.troops -= loss;
         const party = this.parties[squad.side];
         party.morale = Math.max(0, party.morale - loss / Math.max(1, party.start) * 55);
@@ -264,7 +266,7 @@
     }
     canRetreat() {
       if (!this.active || !this.model) return false;
-      if (this.playerSide === 'defender') return this.phase === 'orders' && this.model.round >= 2;
+      if (this.playerSide === 'defender') return this.phase === 'orders' && this.model.round >= 2 && this.model.contacted;
       return ['orders', 'deployment'].includes(this.phase);
     }
     challenge() {
@@ -279,6 +281,7 @@
         if (outcome) { this.finish(outcome); return; }
         this.updateUI(); return;
       }
+      this.model.contacted = true;
       for (const party of Object.values(this.model.parties)) party.unit.troops = this.model.total(party.side);
       this.phase = 'duel'; this.updateUI();
       BWDL.battle.startDuel(p, e, () => {
@@ -291,19 +294,43 @@
     finish(outcome, retreat = false) {
       if (this.phase === 'result') return;
       this.phase = 'result';
-      const engaged = this.model.round > 1 || this.duelUsed || this.tickCount > 0;
+      const engaged = this.model.contacted;
+      let retreatLoss = 0;
       if (retreat && (engaged || this.playerSide === 'defender')) {
         const squads = this.model.parties[this.playerSide].squads;
         const before = this.model.total(this.playerSide);
-        squads.forEach(s => { if (s.troops > 1) s.troops = Math.floor(s.troops * 0.95); });
-        if (before > 1 && this.model.total(this.playerSide) === before) {
-          const largest = [...squads].sort((a, b) => b.troops - a.troops)[0];
-          if (largest && largest.troops > 1) largest.troops -= 1;
+        let rate = 0.05;
+        if (this.playerSide === 'defender') {
+          const atkP = this.model.parties.attacker;
+          const defP = this.model.parties.defender;
+          const ratio = (this.model.total('attacker') / Math.max(1, before)) * (atkP.unit.war / Math.max(40, defP.unit.war));
+          rate = clamp(0.12 + 0.08 * ratio, 0.12, 0.30);
         }
+        const targetLoss = before > 1 ? Math.min(before - 1, Math.max(1, Math.round(before * rate))) : 0;
+        let remainingLoss = targetLoss;
+        const alive = squads.filter(s => s.troops > 0);
+        if (remainingLoss > 0 && alive.length > 0) {
+          alive.forEach(s => {
+            const cut = Math.min(s.troops, Math.floor(s.troops * rate));
+            s.troops -= cut;
+            remainingLoss -= cut;
+          });
+          while (remainingLoss > 0) {
+            const largest = squads.filter(s => s.troops > 0).sort((a, b) => b.troops - a.troops)[0];
+            if (!largest || this.model.total(this.playerSide) <= 1) break;
+            largest.troops -= 1;
+            remainingLoss -= 1;
+          }
+        }
+        retreatLoss = before - this.model.total(this.playerSide);
       }
       this.result = { attackerTroops: this.model.total('attacker'), defenderTroops: this.model.total('defender'), outcome, engaged };
       this.message(outcome === 'disengage'
-        ? (engaged ? '两军脱离接触。本次伤亡保留，返回战棋地图继续调度。' : '我军阵前收兵，未发生实质交锋。')
+        ? (retreat && retreatLoss > 0
+          ? (this.playerSide === 'defender'
+            ? `我军强行脱战，遭敌军追击额外损兵 ${retreatLoss} 人。请返回战棋地图继续调度。`
+            : `我军鸣金撤回，收兵途中额外损兵 ${retreatLoss} 人。请返回战棋地图继续调度。`)
+          : engaged ? '两军脱离接触。本次伤亡保留，返回战棋地图继续调度。' : '我军阵前收兵，未发生实质交锋。')
         : `${this.model.parties[outcome.startsWith('attacker') ? 'attacker' : 'defender'].unit.name}所部溃败！请返回战棋地图查看战局。`);
       this.updateUI();
     }
@@ -333,9 +360,11 @@
       document.getElementById('formation-duel').disabled = this.phase !== 'orders' || this.model.round < 2 || this.duelUsed;
       const retreatBtn = document.getElementById('formation-retreat');
       retreatBtn.disabled = !this.canRetreat();
-      retreatBtn.title = this.playerSide === 'defender' && this.model.round < 2
-        ? '敌军迎面杀来，至少交锋 1 轮后方可鸣金脱战'
-        : '交锋后撤退额外损失我军5%兵力';
+      retreatBtn.title = this.playerSide === 'defender'
+        ? (!this.model.contacted || this.model.round < 2
+          ? '敌军迎面杀来，须至少发生实质交火并打满 1 轮后方可鸣金脱战'
+          : '防守方强行脱战将承受敌军追击损兵（12%～30%）')
+        : '交锋后撤退额外损失我军 5% 兵力';
       document.getElementById('formation-return').classList.toggle('hidden', this.phase !== 'result');
     }
     draw(now) {

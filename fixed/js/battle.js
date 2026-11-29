@@ -120,7 +120,10 @@
           this.runAITurn();
         } else {
           const first = this.units.find(u => u.side === this.phase && u.alive);
-          if (first) this.selectUnit(first);
+          if (first) {
+            this.selectUnit(first);
+            if (!first.moved && first.confused === 0) this.enterMode('move');
+          }
         }
       });
     }
@@ -351,12 +354,32 @@
       this.targetTiles = [];
       document.getElementById('b-skills-drawer').classList.add('hidden');
 
-      if (mode === 'move' && !u.moved) {
+      if (mode === 'move') {
+        if (u.moved) {
+          this.mode = 'idle';
+          this.addFloat(u.x, u.y, '本回合已移动', '#fbbf24');
+          this.log(`提示：${u.name}本回合已移动过，可执行攻击、施计或待机。`);
+          return;
+        }
         this.reachableTiles = this.computeReachable(u);
+        if (this.reachableTiles.length === 0) {
+          this.mode = 'idle';
+          this.addFloat(u.x, u.y, '无可行进格', '#fbbf24');
+          this.log(`提示：${u.name}周围地形受阻或被占据，暂无可移动格。`);
+          return;
+        }
       } else if (mode === 'attack') {
         this.targetTiles = this.computeAttackTargets(u);
+        if (this.targetTiles.length === 0) {
+          this.addFloat(u.x, u.y, '射程内无敌军', '#fbbf24');
+          this.log(`提示：${u.name}当前攻击射程内没有敌军，请先移动靠近。`);
+        }
       } else if (mode === 'duel') {
         this.targetTiles = this.computeDuelTargets(u);
+        if (this.targetTiles.length === 0) {
+          this.addFloat(u.x, u.y, '相邻无敌将', '#fbbf24');
+          this.log(`提示：须移动到敌将相邻 1 格内才可发起单挑。`);
+        }
       }
       BWDL.sound.click();
     }
@@ -440,12 +463,30 @@
           this.moveUnit(this.selectedUnit, tile.x, tile.y);
           return;
         }
+        const clickedUnit = this.getUnitAt(tile.x, tile.y);
+        if (clickedUnit && clickedUnit !== this.selectedUnit && clickedUnit.side === this.phase && !clickedUnit.acted && clickedUnit.confused === 0) {
+          this.selectUnit(clickedUnit);
+          if (!clickedUnit.moved) this.enterMode('move');
+          return;
+        }
+        const reason = clickedUnit
+          ? (clickedUnit === this.selectedUnit ? '已在当前格，请点蓝色高亮格' : `该格已被${clickedUnit.name}占据`)
+          : '超出本回合移动范围，请点蓝色高亮格';
+        this.addFloat(tile.x, tile.y, clickedUnit ? '格位被占' : '无法到达', '#fbbf24');
+        this.log(`提示：${reason}。`);
+        return;
       }
 
       if (this.mode === 'attack' && this.selectedUnit) {
         const hit = this.targetTiles.find(t => t.x === tile.x && t.y === tile.y);
         if (hit) {
           this.performAttack(this.selectedUnit, hit.unit);
+          return;
+        }
+        const clickedAlly = this.getUnitAt(tile.x, tile.y);
+        if (!clickedAlly || clickedAlly.side !== this.phase) {
+          this.addFloat(tile.x, tile.y, '非攻击目标', '#fbbf24');
+          this.log('提示：请点击红色高亮的敌军目标格，或点击我方部队切换。');
           return;
         }
       }
@@ -456,12 +497,24 @@
           this.performStratagem(this.selectedUnit, hit.unit, this.activeSkill);
           return;
         }
+        const clickedAlly = this.getUnitAt(tile.x, tile.y);
+        if (!clickedAlly || clickedAlly.side !== this.phase) {
+          this.addFloat(tile.x, tile.y, '非计谋目标', '#fbbf24');
+          this.log(`提示：请点击高亮目标格施展【${this.activeSkill.name}】。`);
+          return;
+        }
       }
 
       if (this.mode === 'duel' && this.selectedUnit) {
         const hit = this.targetTiles.find(t => t.x === tile.x && t.y === tile.y);
         if (hit) {
           this.startDuel(this.selectedUnit, hit.unit);
+          return;
+        }
+        const clickedAlly = this.getUnitAt(tile.x, tile.y);
+        if (!clickedAlly || clickedAlly.side !== this.phase) {
+          this.addFloat(tile.x, tile.y, '非单挑目标', '#fbbf24');
+          this.log('提示：请点击相邻红色高亮的敌将发起单挑。');
           return;
         }
       }
@@ -626,22 +679,22 @@
         let bonusNote = '';
         if (skill.id === 'fire') {
           this.fireTiles[`${target.x},${target.y}`] = 3;
-          if (terId === 'forest') { mult = 1.9; bonusNote = '（森林大火连天！）'; }
+          if (terId === 'forest') { mult = 1.65; bonusNote = '（森林大火连天！）'; }
           BWDL.sound.fire();
         } else if (skill.id === 'water') {
-          if (terId === 'water') { mult = 2.0; bonusNote = '（水淹七军！）'; }
+          if (terId === 'water') { mult = 1.65; bonusNote = '（水淹七军！）'; }
           BWDL.sound.magic();
         } else if (skill.id === 'rock') {
-          if (terId === 'mountain') { mult = 1.95; bonusNote = '（山崩石裂！）'; }
+          if (terId === 'mountain') { mult = 1.65; bonusNote = '（山崩石裂！）'; }
           BWDL.sound.clash();
         } else if (skill.id === 'inferno') {
           this.fireTiles[`${target.x},${target.y}`] = 3;
-          mult = 1.75;
+          mult = 1.5;
           bonusNote = '（业火焚天！）';
           BWDL.sound.fire();
         }
 
-        const dmg = Math.max(110, Math.round((180 + caster.intel * 3.1) * intelGap * mult));
+        const dmg = Math.max(80, Math.round((105 + caster.intel * 1.9) * intelGap * mult));
         target.troops = Math.max(0, target.troops - dmg);
         this.spawnParticles(target.x, target.y, skill.id === 'water' ? '#38e8ff' : '#fb923c', 26);
         this.addFloat(target.x, target.y, `-${dmg} ${skill.name}`, '#fb923c');
@@ -960,7 +1013,10 @@
           this.runAITurn();
         } else {
           const next = this.units.find(u => u.alive && u.side === this.phase && !u.acted);
-          if (next) this.selectUnit(next);
+          if (next) {
+            this.selectUnit(next);
+            if (!next.moved && next.confused === 0) this.enterMode('move');
+          }
         }
       });
     }

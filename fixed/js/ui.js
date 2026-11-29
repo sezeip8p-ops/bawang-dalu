@@ -397,8 +397,17 @@
       document.getElementById('cmd-body').classList.toggle('hidden', !isMine);
       document.getElementById('enemy-city-notice').classList.toggle('hidden', isMine);
 
+      const readyCount = gens.filter(g => !g.acted).length;
+      const genNeedActions = new Set(['develop_land', 'develop_comm', 'charity', 'fortify', 'recruit_troops', 'search', 'study', 'train', 'espionage', 'attack']);
+      document.querySelectorAll('.cmd-btn').forEach(btn => {
+        const needsGen = isMine && genNeedActions.has(btn.dataset.action);
+        const exhausted = needsGen && readyCount === 0;
+        btn.classList.toggle('cmd-btn-exhausted', exhausted);
+        btn.title = exhausted ? '本城武将本月均已行动（每名武将每月限行动 1 次），请切换城池或结束本月' : '';
+      });
+
       // Render generals list
-      document.getElementById('panel-gen-count').textContent = gens.length;
+      document.getElementById('panel-gen-count').textContent = isMine ? `${gens.length} · 待命 ${readyCount}` : gens.length;
       const list = document.getElementById('panel-generals-list');
       list.innerHTML = '';
 
@@ -422,7 +431,7 @@
               <span class="troop-tag troop-${gen.troopType}">${tType.icon}${tType.name}</span>
               ${tr ? `<span title="${tr.name} (${tr.desc})">🗡️</span>` : ''}
             </div>
-            ${isMine && gen.acted ? '<span class="gen-acted-badge">已行动</span>' : `<span class="muted">忠 ${gen.loyalty}</span>`}
+            ${isMine ? (gen.acted ? '<span class="gen-acted-badge">本月已行动</span>' : `<span class="gen-ready-badge">待命 · 忠 ${gen.loyalty}</span>`) : `<span class="muted">忠 ${gen.loyalty}</span>`}
           </div>
           <div class="gen-stats-line">
             <span>武 <b>${stats.war}</b> · 智 <b>${stats.intel}</b> · 德 <b>${stats.virtue}</b></span>
@@ -446,7 +455,7 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+      this.toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
     }
 
     // ==================== COMMAND DISPATCHER ====================
@@ -576,7 +585,7 @@
 
       const gens = BWDL.engine.getCityGenerals(cityId).filter(g => !g.acted);
       if (gens.length === 0) {
-        this.showToast('本城武将本月均已行动，请先结束本月。');
+        this.showToast('本城所有武将本月均已行动（每名武将每月限行动 1 次），请切换城池或点击「结束本月」。');
         return;
       }
 
@@ -717,14 +726,14 @@
     openRecruitModal(cityId) {
       const gens = BWDL.engine.getCityGenerals(cityId).filter(g => !g.acted);
       if (gens.length === 0) {
-        this.showToast('本城暂无可行动的武将负责征兵。');
+        this.showToast('本城暂无待命武将负责征兵（每名武将每月限行动 1 次），请切换城池或结束本月。');
         return;
       }
 
       this.openModal(
         '🪖 征兵编军',
         `
-          <p class="muted" style="margin-bottom:10px;">每招募 100 兵消耗 25 金与 30 粮，并略微降低统治度。</p>
+          <p class="muted" style="margin-bottom:10px;">每招募 100 兵消耗 25 金与 30 粮；每征兵 250 人会降低 1 点城池统治度（最低降至 20）。</p>
           <div class="form-group">
             <label>选择带兵武将</label>
             <select id="rec-gen" class="form-select">
@@ -989,7 +998,7 @@
 
       const gens = BWDL.engine.getCityGenerals(cityId).filter(g => !g.acted);
       if (gens.length === 0) {
-        this.showToast('本城已无可出征的武将（本月均已行动）。');
+        this.showToast('本城已无待命武将可出征（每名武将每月限行动 1 次），请先结束本月或从其他城池调兵。');
         return;
       }
 
@@ -1209,10 +1218,10 @@
         `
           <ol class="guide-list">
             <li><strong>战略目标</strong>：发展内政、招揽三国名将、攻克全部 30 座名城一统天下！</li>
-            <li><strong>季节收入与指令书</strong>：每月拥有有限的<strong>指令书</strong>；<strong>4 月</strong>征收春季赋税（取决于商业），<strong>10 月</strong>秋季丰收（取决于土地）。每月米价会波动，可低买高卖。驻军缺粮时，按缺口比例流失最多 10% 兵力，并按缺粮比例降低 0～5 点统治度（玩家与电脑同样适用；电脑会优先按市价买粮）。</li>
+            <li><strong>季节收入与指令书</strong>：每月拥有有限的<strong>指令书</strong>，且<strong>每名武将每月限行动 1 次</strong>（可在右侧武将列表查看「待命 / 本月已行动」）；<strong>4 月</strong>征收春季赋税，<strong>10 月</strong>秋季丰收。征兵每 250 人会降低 1 点统治度。驻军缺粮时，按缺口比例流失最多 10% 兵力，并按缺粮比例降低 0～5 点统治度（玩家与电脑同样适用；电脑会优先按市价买粮）。</li>
             <li><strong>经典「搜索」与「学问读书」</strong>：城池旁带 <strong>✨</strong> 标记代表城内藏有在野名将（如赵云、诸葛亮、郭嘉、周瑜、典韦、司马懿等）！执行<strong>「学问读书」</strong>可永久提升智力，解锁<strong>火计、疑心、水计、落石、业火炎阵</strong>等强力计谋！</li>
-            <li><strong>战棋攻城</strong>：兵种相克为 <strong>骑兵 → 步兵 → 弓兵 → 骑兵</strong>（弓兵可 2 格远射）。森林放<strong>火计</strong>、河道放<strong>水计</strong>、山地放<strong>落石</strong>均享受近双倍伤害！攻方直接占领敌方<strong>【主城】</strong>或全歼敌军即告克城。</li>
-            <li><strong>两军阵型战</strong>：手动近战接敌（1 格相邻且守方未混乱）后，先选择鱼鳞、长蛇、鹤翼或方圆阵，再擂鼓开战；弓兵 2 格远射或打击混乱目标仍在战棋直接结算。逐轮下达推进、包抄、坚守、齐射、武将突击；点选小队后可指定行军位置或目标。第二轮起可叫阵，最多八轮后脱离接触，手动返回战棋继续攻城。防守方至少交锋 1 轮后方可鸣金撤回（撤退额外损失 5% 兵力）。自动托管开启时采用快速结算。</li>
+            <li><strong>战棋攻城</strong>：兵种相克为 <strong>骑兵 → 步兵 → 弓兵 → 骑兵</strong>（弓兵可 2 格远射）。森林放<strong>火计</strong>、河道放<strong>水计</strong>、山地放<strong>落石</strong>均享受 <strong>1.65×</strong> 地形伤害加成！攻方直接占领敌方<strong>【主城】</strong>或全歼敌军即告克城。</li>
+            <li><strong>两军阵型战</strong>：手动近战接敌（1 格相邻且守方未混乱）后，先选择鱼鳞、长蛇、鹤翼或方圆阵，再擂鼓开战；弓兵 2 格远射或打击混乱目标仍在战棋直接结算。逐轮下达推进、包抄、坚守、齐射、武将突击；点选小队后可指定行军位置或目标。第二轮起可叫阵，最多八轮后脱离接触，手动返回战棋继续攻城。攻方交锋后鸣金额外损兵 5%；防守方须实质交火并打满 1 轮后才可脱战，且会承受敌军追击损兵（12%～30%）。自动托管开启时采用快速结算。</li>
             <li><strong>一骑讨ち · 武将单挑</strong>：与敌将相邻时可发起单挑！招式相克：<strong>猛攻克格挡、格挡克快斩、快斩克猛攻</strong>，斗气满 100% 可释放武将专属必杀技！双方体力同时归零则平局，各损四成兵力，不判生擒。</li>
           </ol>
         `,

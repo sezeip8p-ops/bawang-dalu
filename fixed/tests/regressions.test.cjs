@@ -463,3 +463,86 @@ test('one-food shortages have zero governance penalty; half and full shortages s
     assert.ok(city.food >= 0);
   }
 });
+
+test('ranged 2-tile archer shots and attacks on confused targets bypass formation battle', () => {
+  const { context, battle } = fixture();
+  let formationCalls = 0;
+  context.BWDL.formations.start = () => { formationCalls++; };
+  battle.config = { isPlayerAttacker: true, targetCityId: 'nanpi' };
+  battle.grid = Array.from({ length: 4 }, () => Array(4).fill('plain'));
+  battle.autoBattle = false;
+  battle.updateHUD = () => {}; battle.log = () => {}; battle.addFloat = () => {};
+  battle.spawnParticles = () => {}; battle.checkBattleEnd = () => false; battle.checkAutoEndPhase = () => {};
+
+  const archer = fieldUnit(600, { side: 'attacker', troopType: 'archer', x: 0, y: 0, alive: true, expGained: 0, confused: 0 });
+  const targetFar = fieldUnit(600, { side: 'defender', troopType: 'infantry', x: 2, y: 0, alive: true, expGained: 0, confused: 0 });
+  battle.performAttack(archer, targetFar);
+  assert.equal(formationCalls, 0);
+  assert.ok(targetFar.troops < 600);
+  assert.equal(archer.troops, 600); // No melee counterattack at range 2.
+
+  const melee = fieldUnit(600, { side: 'attacker', troopType: 'infantry', x: 0, y: 1, alive: true, expGained: 0, confused: 0 });
+  const confusedDef = fieldUnit(600, { side: 'defender', troopType: 'infantry', x: 1, y: 1, alive: true, expGained: 0, confused: 1 });
+  battle.performAttack(melee, confusedDef);
+  assert.equal(formationCalls, 0);
+  assert.ok(confusedDef.troops < 600);
+  assert.equal(melee.troops, 600); // Confused defender cannot counterattack.
+});
+
+test('defending player cannot retreat on round 1 to cancel AI attack; attacker unengaged retreat grants no exp', () => {
+  const { context, battle } = fixture();
+  const field = context.BWDL.formations;
+  field.active = true;
+  field.playerSide = 'defender'; field.enemySide = 'attacker';
+  field.model = new context.BWDL.EngagementModel(fieldUnit(800), fieldUnit(900));
+  field.phase = 'deployment';
+  assert.equal(field.canRetreat(), false);
+  field.phase = 'orders'; field.model.round = 1;
+  assert.equal(field.canRetreat(), false);
+  field.model.round = 2;
+  assert.equal(field.canRetreat(), true);
+
+  let config;
+  context.BWDL.formations.start = c => { config = c; };
+  battle.config = { isPlayerAttacker: true, targetCityId: 'nanpi' };
+  battle.grid = [['plain']]; battle.autoBattle = false;
+  battle.updateHUD = () => {}; battle.log = () => {}; battle.checkBattleEnd = () => false; battle.checkAutoEndPhase = () => {};
+  const atk = fieldUnit(800, { side: 'attacker', x: 0, y: 0, alive: true, expGained: 0, confused: 0 });
+  const def = fieldUnit(800, { side: 'defender', x: 0, y: 0, alive: true, expGained: 0, confused: 0 });
+  battle.performAttack(atk, def);
+  config.onComplete({ attackerTroops: 800, defenderTroops: 800, engaged: false });
+  assert.equal(atk.expGained, 0);
+});
+
+test('duel refusal clamps morale at 0 and ends engagement immediately when morale drops below 15', () => {
+  const { context } = fixture();
+  context.Math.random = () => 0;
+  const field = context.BWDL.formations;
+  field.active = true; field.phase = 'orders'; field.duelUsed = false;
+  field.playerSide = 'attacker'; field.enemySide = 'defender';
+  field.model = new context.BWDL.EngagementModel(fieldUnit(800, { war: 98 }), fieldUnit(800, { war: 60 }));
+  field.model.round = 2;
+  field.model.parties.defender.morale = 18;
+  field.message = () => {}; field.updateUI = () => {};
+  field.challenge();
+  assert.equal(field.model.parties.defender.morale, 12);
+  assert.equal(field.phase, 'result');
+  assert.equal(field.result.outcome, 'disengage');
+});
+
+test('explicit squad destination still moves under guard, and syncFromUnits preserves proportions', () => {
+  const { context } = fixture();
+  const m = new context.BWDL.EngagementModel(fieldUnit(800), fieldUnit(800));
+  const sq = m.parties.attacker.squads[0];
+  sq.x = 4; sq.y = 4; sq.destination = { x: 8, y: 4 };
+  m.parties.attacker.order = 'guard';
+  m.tick();
+  assert.ok(sq.x > 4);
+
+  m.parties.attacker.squads.forEach((s, i) => { s.troops = i === 0 ? 300 : i === 1 ? 100 : 0; });
+  m.parties.attacker.unit.troops = 200;
+  m.syncFromUnits();
+  assert.equal(m.total('attacker'), 200);
+  assert.equal(m.parties.attacker.squads[0].troops, 150);
+  assert.equal(m.parties.attacker.squads[1].troops, 50);
+});

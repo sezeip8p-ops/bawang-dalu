@@ -659,18 +659,20 @@
         this.state.pendingDefense = null;
       }
 
-      // Update surviving troops & EXP
+      // Update surviving troops & EXP (never inflate tiny pre-battle squads up to 100)
       attackerStats.forEach(s => {
         const g = this.getGeneral(s.id);
         if (!g) return;
-        g.troops = Math.max(100, s.troops);
+        const floor = Math.max(1, Math.min(100, g.troops));
+        g.troops = Math.max(floor, s.troops);
         this.gainExp(g, s.expGained || 40);
         g.acted = true;
       });
       defenderStats.forEach(s => {
         const g = this.getGeneral(s.id);
         if (!g) return;
-        g.troops = Math.max(100, s.troops);
+        const floor = Math.max(1, Math.min(100, g.troops));
+        g.troops = Math.max(floor, s.troops);
         this.gainExp(g, s.expGained || 35);
       });
 
@@ -689,16 +691,22 @@
           if (g) g.city = targetCityId;
         });
 
-        // Displace surviving uncaptured defenders to another friendly city or make them wild
+        // Displace ALL surviving uncaptured defenders in the city (including 6th+ unengaged garrison)
         const defOtherCities = this.getFactionCities(defenderFactionId).filter(c => c.id !== targetCityId);
         const capturedSet = new Set(capturedGeneralIds || []);
+        const displacedIds = new Set(defenderStats.map(s => s.id));
+        if (defenderFactionId) {
+          Object.values(this.state.generals).forEach(g => {
+            if (g.faction === defenderFactionId && g.city === targetCityId) displacedIds.add(g.id);
+          });
+        }
 
-        defenderStats.forEach(s => {
-          const g = this.getGeneral(s.id);
+        displacedIds.forEach(gid => {
+          const g = this.getGeneral(gid);
           if (!g || capturedSet.has(g.id)) return;
           if (defOtherCities.length > 0) {
             g.city = defOtherCities[0].id;
-            g.troops = Math.max(200, Math.floor(g.troops * 0.6));
+            g.troops = Math.max(Math.min(200, g.troops), Math.floor(g.troops * 0.6));
           } else {
             // Faction wiped out!
             g.faction = null;
@@ -939,24 +947,45 @@
             }
 
             if (atkPower > defPower * 1.18) {
-              if (target.owner === this.state.playerFactionId && !playerDefenseBattle) {
-                // Trigger tactical defense battle for the player!
+              if (target.owner === this.state.playerFactionId) {
+                const defGens = this.getCityGenerals(target.id);
                 const sentFood = Math.min(Math.floor(city.food * 0.55), 750);
-                city.food -= sentFood;
-                playerDefenseBattle = {
-                  targetCityId: target.id,
-                  fromCityId: city.id,
-                  attackerFactionId: fac.id,
-                  defenderFactionId: this.state.playerFactionId,
-                  attackerGenIds: attackGens.map(g => g.id),
-                  defenderGenIds: this.getCityGenerals(target.id).slice(0, 5).map(g => g.id),
-                  attackerFood: sentFood,
-                  defenderFood: target.food,
-                  isPlayerAttacker: false,
-                  isPlayerDefender: true
-                };
-                this.addLog(`🚨 紧急军情！${fac.name}率大军自${city.name}直扑我方【${target.name}】！`, 'danger');
-                break;
+                if (defGens.length === 0) {
+                  // Undefended player city falls immediately instead of launching a 0-unit battle
+                  city.food -= sentFood;
+                  this.addLog(`🚨 【${target.name}】城内无将留守，被${fac.name}大军乘虚占领！`, 'danger');
+                  this.applyBattleResult({
+                    winner: 'attacker',
+                    targetCityId: target.id,
+                    fromCityId: city.id,
+                    attackerFactionId: fac.id,
+                    defenderFactionId: this.state.playerFactionId,
+                    attackerStats: attackGens.map(g => ({ id: g.id, troops: g.troops, expGained: 25 })),
+                    defenderStats: [],
+                    remainingAttackerFood: sentFood,
+                    remainingDefenderFood: target.food,
+                    capturedGeneralIds: []
+                  });
+                  break;
+                }
+                if (!playerDefenseBattle) {
+                  // Trigger tactical defense battle for the player!
+                  city.food -= sentFood;
+                  playerDefenseBattle = {
+                    targetCityId: target.id,
+                    fromCityId: city.id,
+                    attackerFactionId: fac.id,
+                    defenderFactionId: this.state.playerFactionId,
+                    attackerGenIds: attackGens.map(g => g.id),
+                    defenderGenIds: defGens.slice(0, 5).map(g => g.id),
+                    attackerFood: sentFood,
+                    defenderFood: target.food,
+                    isPlayerAttacker: false,
+                    isPlayerDefender: true
+                  };
+                  this.addLog(`🚨 紧急军情！${fac.name}率大军自${city.name}直扑我方【${target.name}】！`, 'danger');
+                  break;
+                }
               } else if (target.owner !== this.state.playerFactionId) {
                 // Simulate AI vs AI clash
                 this.simulateAIBattle(city, target, attackGens);

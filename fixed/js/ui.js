@@ -398,7 +398,7 @@
       document.getElementById('enemy-city-notice').classList.toggle('hidden', isMine);
 
       const readyCount = gens.filter(g => !g.acted).length;
-      const genNeedActions = new Set(['develop_land', 'develop_comm', 'charity', 'fortify', 'recruit_troops', 'search', 'study', 'train', 'espionage', 'attack']);
+      const genNeedActions = new Set(['develop_land', 'develop_comm', 'charity', 'fortify', 'recruit_troops', 'search', 'study', 'train', 'espionage', 'attack', 'auto_manage']);
       document.querySelectorAll('.cmd-btn').forEach(btn => {
         const needsGen = isMine && genNeedActions.has(btn.dataset.action);
         const exhausted = needsGen && readyCount === 0;
@@ -1027,7 +1027,7 @@
             <input id="atk-food" type="number" class="form-input" min="100" max="${city.food}" value="${defaultFood}" />
           </div>
           <div class="form-group">
-            <label>点选出战武将（最多 ${maxPick} 名）</label>
+            <label>点选出战武将（最多 ${maxPick} 名；倾城出征后原城无将留守，遇敌袭会直接陷落）</label>
             <div class="select-list" id="atk-gen-list">
               ${sorted.map(g => {
                 const st = BWDL.engine.getGeneralStats(g);
@@ -1151,7 +1151,7 @@
         `⛓️ 战后发落俘将 · ${g.name}`,
         `
           <p>我军阵前生擒敌将<strong>【${g.name}】</strong>（武力 ${g.war} · 智力 ${g.intel} · 德行 ${g.virtue}）！</p>
-          <p class="muted" style="margin-top:8px;">主公欲如何处置？</p>
+          <p class="muted" style="margin-top:8px;">主公欲如何处置？请选择后继续战局。</p>
         `,
         [
           {
@@ -1161,7 +1161,7 @@
               const msg = BWDL.engine.resolveCapturedGeneral(gid, 'recruit', BWDL.engine.state.playerFactionId, cityId);
               BWDL.sound.victory();
               this.showToast(msg);
-              this.closeModal();
+              this.closeModal(true);
               this.processPrisonerQueue(queue, cityId);
             }
           },
@@ -1172,7 +1172,7 @@
               const msg = BWDL.engine.resolveCapturedGeneral(gid, 'release', BWDL.engine.state.playerFactionId, cityId);
               BWDL.sound.coin();
               this.showToast(msg);
-              this.closeModal();
+              this.closeModal(true);
               this.processPrisonerQueue(queue, cityId);
             }
           },
@@ -1183,11 +1183,12 @@
               const msg = BWDL.engine.resolveCapturedGeneral(gid, 'execute', BWDL.engine.state.playerFactionId, cityId);
               BWDL.sound.clash();
               this.showToast(msg);
-              this.closeModal();
+              this.closeModal(true);
               this.processPrisonerQueue(queue, cityId);
             }
           }
-        ]
+        ],
+        { dismissible: false }
       );
     }
 

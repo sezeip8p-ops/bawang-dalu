@@ -56,6 +56,7 @@
         logs: [],
         selectedCityId: playerCities[0] ? playerCities[0].id : 'pingyuan',
         pendingDefense: null, // Persist unresolved invasions across saves/reloads.
+        campaignVersion: 2,
         gameOver: null // 'victory' | 'defeat' | null
       };
 
@@ -89,6 +90,7 @@
         const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
         if (!raw) return null;
         this.state = JSON.parse(raw);
+        this.upgradeCampaign();
         return this.state;
       } catch (e) {
         return null;
@@ -98,6 +100,31 @@
     getFaction(id) {
       if (!id) return { id: null, name: '空城', color: '#94a3b8' };
       return BWDL.FACTIONS.find(f => f.id === id) || { id, name: id, color: '#94a3b8' };
+    }
+
+    upgradeCampaign() {
+      const state = this.state;
+      let added = 0;
+      BWDL.CITIES.forEach(base => {
+        if (!state.cities[base.id]) {
+          state.cities[base.id] = { ...base, neighbors: [...base.neighbors] };
+          added++;
+        } else {
+          // Preserve ownership, resources, garrisons and development.
+          Object.assign(state.cities[base.id], { x: base.x, y: base.y, neighbors: [...base.neighbors] });
+        }
+      });
+      BWDL.GENERALS.forEach(base => {
+        if (!state.generals[base.id]) state.generals[base.id] = {
+          ...base, level: 1, exp: 0, maxTroops: 1500, hp: 100,
+          acted: false, treasureId: null, capturedBy: null
+        };
+      });
+      if (added) {
+        if (state.gameOver === 'victory') state.gameOver = null;
+        this.addLog(`🗺️ 天下版图扩展至 ${BWDL.CITIES.length} 城！新增 ${added} 座城池与边地人才，原有进度保留。`, 'important');
+      }
+      state.campaignVersion = 2;
     }
 
     getCity(id) {

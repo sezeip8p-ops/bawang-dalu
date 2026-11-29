@@ -35,7 +35,7 @@ function fixture() {
   });
   context.window = context;
   context.addEventListener = () => {};
-  for (const file of ['data.js', 'engine.js', 'battle.js', 'ui.js']) {
+  for (const file of ['data.js', 'engine.js', 'formations.js', 'battle.js', 'ui.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), context);
   }
   context.BWDL.sound = new Proxy({}, { get: () => () => {} });
@@ -233,4 +233,141 @@ test('duel ultimate requires full rage; normal single-sided victory still captur
   f.timers.shift()();
   assert.equal(defeated, 'e');
   assert.equal(f.battle.capturedIds[0], 'e');
+});
+
+
+test('30 cities have unique IDs and connected, reciprocal roads', () => {
+  const { context } = fixture();
+  const cities = context.BWDL.CITIES;
+  assert.equal(cities.length, 30);
+  const ids = new Set(cities.map(c => c.id));
+  assert.equal(ids.size, 30);
+  const reached = new Set();
+  function visit(id) { if (reached.has(id)) return; reached.add(id); cities.find(c => c.id === id).neighbors.forEach(visit); }
+  visit(cities[0].id);
+  assert.equal(reached.size, 30);
+  cities.forEach(c => c.neighbors.forEach(id => {
+    assert.ok(ids.has(id));
+    assert.ok(cities.find(n => n.id === id).neighbors.includes(c.id));
+  }));
+});
+
+test('17-city save expands once, preserving ownership, resources and generals', () => {
+  const { context, engine, storage } = fixture();
+  const originals = context.BWDL.CITIES.slice(0, 17).map(c => c.id);
+  for (const id of Object.keys(engine.state.cities)) if (!originals.includes(id)) delete engine.state.cities[id];
+  for (const [id, g] of Object.entries(engine.state.generals)) if (!originals.includes(g.city)) delete engine.state.generals[id];
+  const city = engine.getCity('pingyuan');
+  city.gold = 4321; city.owner = 'liubei'; city.land = 91;
+  const gen = engine.getGeneral('g_liubei'); gen.troops = 123; gen.level = 9; gen.acted = true;
+  engine.state.gameOver = 'victory';
+  engine.saveGame(); engine.state = null; engine.loadGame();
+  assert.equal(Object.keys(engine.state.cities).length, 30);
+  assert.equal(engine.getCity('pingyuan').gold, 4321);
+  assert.equal(engine.getCity('pingyuan').land, 91);
+  assert.equal(engine.getGeneral('g_liubei').troops, 123);
+  assert.equal(engine.getGeneral('g_liubei').level, 9);
+  assert.equal(engine.getGeneral('g_liubei').acted, true);
+  assert.equal(engine.state.gameOver, null);
+  const after = JSON.stringify(engine.state);
+  engine.upgradeCampaign();
+  assert.equal(JSON.stringify(engine.state), after);
+});
+
+const fieldUnit = (troops = 1000, extra = {}) => ({ name: '测试将', troops, war: 85, troopType: 'infantry', ...extra });
+test('formation allocation conserves exact troops, including tiny armies', () => {
+  const { context } = fixture();
+  for (const n of [0, 1, 7, 8, 100, 1234]) {
+    const m = new context.BWDL.EngagementModel(fieldUnit(n), fieldUnit(n));
+    assert.equal(m.total('attacker'), n); assert.equal(m.total('defender'), n);
+  }
+});
+
+test('formations produce different layouts, mirrored defender positions; orders wait for ticks', () => {
+  const { context } = fixture();
+  const m = new context.BWDL.EngagementModel(fieldUnit(), fieldUnit());
+  const layouts = new Set();
+  for (const name of Object.keys(context.BWDL.FORMATIONS)) {
+    m.deploy('attacker', name); m.deploy('defender', name);
+    layouts.add(JSON.stringify(m.parties.attacker.squads.map(s => [s.x,s.y])));
+    m.parties.attacker.squads.forEach((s,i) => assert.equal(s.x + m.parties.defender.squads[i].x, 19));
+  }
+  assert.equal(layouts.size, 4);
+  const before = JSON.stringify(m.parties);
+  assert.equal(m.setOrders('attacker', 'invalid'), false);
+  assert.equal(JSON.stringify(m.parties), before);
+  m.setOrders('attacker', 'advance');
+  assert.equal(m.total('attacker'), 1000); assert.equal(m.total('defender'), 1000);
+  m.tick();
+  assert.notEqual(m.parties.attacker.squads[0].x, context.BWDL.FORMATIONS.circle.points[0][0]);
+});
+
+test('ranged volleys inflict casualties; guard holds ground; damage stays bounded', () => {
+  const { context } = fixture();
+  const m = new context.BWDL.EngagementModel(fieldUnit(), fieldUnit());
+  m.parties.attacker.squads.forEach((s,i) => { s.x = 7; s.y = i; });
+  m.parties.defender.squads.forEach((s,i) => { s.x = 13; s.y = i; });
+  m.parties.attacker.order = 'volley'; m.parties.defender.order = 'guard';
+  m.tick(); assert.ok(m.total('defender') < 1000);
+  assert.ok(m.parties.defender.squads.every(s => s.x === 13));
+  for(let i=0;i<100;i++) m.tick();
+  for(const p of Object.values(m.parties)) for(const s of p.squads) assert.ok(Number.isInteger(s.troops) && s.troops >= 0 && s.troops <= s.initial);
+});
+
+test('manual attack suspends damage until formation completes, including reversed AI attacks', () => {
+  const { context, battle } = fixture();
+  let config;
+  context.BWDL.formations.start = c => { config = c; };
+  battle.config = { isPlayerAttacker: true, targetCityId: 'nanpi' };
+  battle.grid = [['plain']]; battle.autoBattle = false;
+  battle.updateHUD = () => {}; battle.log = () => {}; battle.checkBattleEnd = () => false;
+  battle.checkAutoEndPhase = () => {};
+  const enemy = fieldUnit(800, { side:'defender', x:0,y:0,alive:true,expGained:0 });
+  const player = fieldUnit(900, { side:'attacker',x:0,y:0,alive:true,expGained:0 });
+  let resumed = 0;
+  assert.equal(battle.performAttack(enemy, player, () => resumed++), true);
+  assert.equal(config.playerSide, 'defender');
+  assert.equal(player.troops, 900); assert.equal(enemy.troops, 800);
+  assert.equal(battle.busy, true); assert.equal(resumed, 0);
+  config.onComplete({attackerTroops:700,defenderTroops:850});
+  assert.equal(enemy.troops,700); assert.equal(player.troops,850);
+  assert.equal(enemy.acted,true); assert.equal(resumed,1);
+});
+
+test('manual tactical turns never auto-end after the last unit acts', () => {
+  const { battle, timers } = fixture();
+  battle.config = { isPlayerAttacker:true }; battle.phase = 'attacker';
+  battle.units = []; battle.busy = false; battle.autoBattle = false; battle.log = () => {};
+  const before = timers.length;
+  battle.checkAutoEndPhase();
+  assert.equal(timers.length, before);
+});
+
+
+test('eight engagement rounds stop for confirmation instead of auto-closing', () => {
+  const { context } = fixture();
+  const field = context.BWDL.formations;
+  field.model = new context.BWDL.EngagementModel(fieldUnit(), fieldUnit());
+  field.message = () => {}; field.updateUI = () => {};
+  let now = 0;
+  for(let round=1;round<=8;round++) {
+    field.phase = 'resolving'; field.tickCount = 0; field.tickAt = now;
+    field.before = {attacker:1000,defender:1000};
+    // Both sides stay put, isolating the round limit from casualties.
+    for(let tick=0;tick<5;tick++) { now+=421; field.resolveTick(now); }
+    assert.equal(field.phase, round===8 ? 'result' : 'orders');
+  }
+  assert.equal(field.result.outcome,'disengage');
+  assert.equal(field.result.attackerTroops,1000);
+});
+
+test('30-city saves retain new city progress and recruited frontier generals', () => {
+  const {engine} = fixture();
+  engine.getCity('jiangxia').owner = 'liubei'; engine.getCity('jiangxia').gold = 987;
+  const g = engine.getGeneral('g_lusu'); g.faction = 'liubei'; g.troops = 321; g.level = 4;
+  engine.saveGame(); engine.state = null; assert.ok(engine.loadGame());
+  assert.equal(engine.getCity('jiangxia').owner,'liubei');
+  assert.equal(engine.getCity('jiangxia').gold,987);
+  assert.equal(engine.getGeneral('g_lusu').troops,321);
+  assert.equal(engine.getGeneral('g_lusu').level,4);
 });

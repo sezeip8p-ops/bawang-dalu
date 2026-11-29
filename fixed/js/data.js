@@ -88,7 +88,7 @@
     }
   ];
 
-  // 16 Iconic Cities of China (coords on 1000x660 SVG map)
+  // Thirty-city campaign; stable original IDs preserve old saves.
   BWDL.CITIES = [
     { id: 'youzhou',  name: '北平', x: 745, y: 112, owner: null,       gold: 350, food: 650,  pop: 45000, land: 42, comm: 38, gov: 72, def: 45, theme: 'plain',    neighbors: ['nanpi', 'ye'] },
     { id: 'nanpi',    name: '南皮', x: 740, y: 195, owner: 'yuanshao', gold: 520, food: 900,  pop: 62000, land: 55, comm: 50, gov: 78, def: 52, theme: 'plain',    neighbors: ['youzhou', 'ye', 'pingyuan'] },
@@ -109,7 +109,42 @@
     { id: 'changsha', name: '长沙', x: 620, y: 558, owner: 'sunjian',  gold: 560, food: 1040, pop: 70000, land: 62, comm: 56, gov: 80, def: 58, theme: 'forest',   neighbors: ['jiangling', 'shouchun', 'jianye'] }
   ];
 
-  // Wait: let's make sure the count matches UI (17 cities -> we'll dynamically show total city count everywhere!).
+  const expansionCities = [
+    ['liaodong', '辽东', 915, 95, 'forest', ['youzhou']],
+    ['jinyang', '晋阳', 550, 125, 'mountain', ['youzhou', 'shangdang', 'ye']],
+    ['shangdang', '上党', 515, 195, 'mountain', ['jinyang', 'ye', 'luoyang', 'changan']],
+    ['beihai', '北海', 895, 260, 'water', ['pingyuan', 'xuzhou', 'nanpi']],
+    ['puyang', '濮阳', 700, 315, 'plain', ['pingyuan', 'chenliu', 'xuzhou', 'ye']],
+    ['runan', '汝南', 660, 425, 'plain', ['xuchang', 'shouchun', 'jiangxia', 'wancheng']],
+    ['wancheng', '宛城', 505, 355, 'plain', ['luoyang', 'xuchang', 'xiangyang', 'runan']],
+    ['jiangxia', '江夏', 590, 485, 'water', ['xiangyang', 'jiangling', 'changsha', 'runan', 'lujiang']],
+    ['lujiang', '庐江', 770, 500, 'water', ['shouchun', 'jianye', 'jiangxia']],
+    ['wujun', '吴郡', 930, 525, 'water', ['jianye', 'lujiang']],
+    ['wuling', '武陵', 420, 565, 'forest', ['jiangling', 'changsha', 'chengdu', 'yunnan']],
+    ['yunnan', '云南', 240, 535, 'forest', ['chengdu', 'wuling', 'yongchang']],
+    ['yongchang', '永昌', 120, 570, 'mountain', ['yunnan', 'chengdu']]
+  ];
+  expansionCities.forEach(([id, name, x, y, theme, neighbors], i) => {
+    BWDL.CITIES.push({ id, name, x, y, owner: null, gold: 260 + (i % 4) * 60,
+      food: 650 + (i % 5) * 80, pop: 38000 + (i % 6) * 5000,
+      land: 42 + i % 7 * 3, comm: 38 + i % 6 * 4, gov: 72, def: 45 + i % 4 * 4,
+      theme, neighbors });
+  });
+  const positions = {
+    youzhou: [800, 110], nanpi: [765, 185], ye: [650, 205], pingyuan: [785, 260],
+    xuzhou: [830, 345], chenliu: [610, 315], xuchang: [600, 385], luoyang: [500, 280],
+    changan: [390, 270], xiliang: [210, 160], hanzhong: [350, 355], chengdu: [240, 440],
+    xiangyang: [460, 415], jiangling: [450, 490], shouchun: [750, 425],
+    jianye: [880, 450], changsha: [575, 575]
+  };
+  const cityIndex = new Map(BWDL.CITIES.map(c => [c.id, c]));
+  BWDL.CITIES.forEach(city => {
+    if (positions[city.id]) [city.x, city.y] = positions[city.id];
+    city.neighbors.forEach(id => {
+      const other = cityIndex.get(id);
+      if (other && !other.neighbors.includes(city.id)) other.neighbors.push(city.id);
+    });
+  });
 
   // Historical Generals (assigned to starting cities, plus 'wild' in-the-wild heroes discovered via 搜索!)
   BWDL.GENERALS = [
@@ -190,4 +225,25 @@
     { id: 'g_luxun',     name: '陆逊',   faction: null, city: 'jianye',    isLord: false, war: 74, intel: 96, virtue: 88, loyalty: 94, troopType: 'archer',   troops: 600, ult: '夷陵连营火' },
     { id: 'g_chengyu',   name: '程昱',   faction: null, city: 'nanpi',     isLord: false, war: 58, intel: 91, virtue: 72, loyalty: 90, troopType: 'archer',   troops: 550, ult: '十面埋伏阵' }
   ];
+
+  // Extra frontier talent gives each new region a reason to explore.
+  const frontierTalent = [
+    ['g_gongsundu', '公孙度', 'liaodong', 78, 68, 'infantry'],
+    ['g_tianyu', '田豫', 'jinyang', 81, 84, 'cavalry'],
+    ['g_zhangyang', '张杨', 'shangdang', 76, 65, 'cavalry'],
+    ['g_kongrong', '孔融', 'beihai', 45, 85, 'archer'],
+    ['g_chengong', '陈宫', 'puyang', 55, 93, 'archer'],
+    ['g_chendao', '陈到', 'runan', 86, 75, 'infantry'],
+    ['g_xushu', '徐庶', 'wancheng', 71, 95, 'archer'],
+    ['g_lusu', '鲁肃', 'jiangxia', 58, 94, 'archer'],
+    ['g_zhoutai', '周泰', 'lujiang', 91, 65, 'infantry'],
+    ['g_zhuran', '朱然', 'wujun', 82, 80, 'archer'],
+    ['g_liaohua', '廖化', 'wuling', 79, 72, 'infantry'],
+    ['g_huoli', '霍弋', 'yunnan', 80, 78, 'infantry'],
+    ['g_lvkai', '吕凯', 'yongchang', 61, 83, 'archer']
+  ];
+  frontierTalent.forEach(([id, name, city, war, intel, troopType]) => {
+    BWDL.GENERALS.push({ id, name, city, faction: null,
+      isLord: false, war, intel, virtue: 80, loyalty: 88, troopType, troops: 450, ult: '奋勇破阵' });
+  });
 })(window);

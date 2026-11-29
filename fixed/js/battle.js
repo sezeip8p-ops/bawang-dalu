@@ -84,6 +84,7 @@
       this.config = { ...config };
       this.onComplete = onComplete;
       this.day = 1;
+      this.phaseNotice = null;
       this.phase = 'attacker';
       this.selectedUnit = null;
       this.mode = 'idle';
@@ -508,7 +509,29 @@
       this.updateHUD();
     }
 
-    performAttack(attacker, defender) {
+    performAttack(attacker, defender, afterAttack = null) {
+      if (!this.autoBattle && BWDL.formations && (this.config.isPlayerAttacker || this.config.isPlayerDefender)) {
+        const beforeA = attacker.troops, beforeD = defender.troops;
+        this.busy = true; this.mode = 'idle'; this.targetTiles = [];
+        const terrain = this.grid[defender.y][defender.x];
+        BWDL.formations.start({
+          attacker, defender, terrain,
+          playerSide: attacker.side === (this.config.isPlayerAttacker ? 'attacker' : 'defender') ? 'attacker' : 'defender',
+          cityDefense: terrain === 'castle' ? BWDL.engine.getCity(this.config.targetCityId).def : 0,
+          onComplete: result => {
+            attacker.troops = result.attackerTroops; defender.troops = result.defenderTroops;
+            attacker.moved = true; attacker.acted = true; attacker.expGained += 28;
+            if (attacker.alive && attacker.troops <= 0) this.defeatUnit(attacker, defender);
+            if (defender.alive && defender.troops <= 0) this.defeatUnit(defender, attacker);
+            this.log(`⚔️ 阵战结束：${attacker.name}损失 ${beforeA - attacker.troops}，${defender.name}损失 ${beforeD - defender.troops}。`);
+            this.busy = false; this.updateHUD();
+            if (this.checkBattleEnd()) return;
+            if (afterAttack) { this.busy = true; afterAttack(); }
+            else this.checkAutoEndPhase();
+          }
+        });
+        return true;
+      }
       const aType = BWDL.TROOP_TYPES[attacker.troopType];
       const dType = BWDL.TROOP_TYPES[defender.troopType];
       const dTer = BWDL.TERRAINS[this.grid[defender.y][defender.x]];
@@ -649,7 +672,7 @@
     }
 
     // ==================== DUEL (一骑讨ち) SYSTEM ====================
-    startDuel(playerUnit, enemyUnit) {
+    startDuel(playerUnit, enemyUnit, onResolved = null) {
       this.mode = 'idle';
       this.targetTiles = [];
       this.busy = true;
@@ -661,6 +684,7 @@
       const eTr = eGen && eGen.treasureId ? BWDL.engine.getTreasure(eGen.treasureId) : null;
 
       this.duelState = {
+        onResolved,
         pUnit: playerUnit,
         eUnit: enemyUnit,
         pHp: 100,
@@ -826,8 +850,9 @@
             d.pUnit.troops = Math.max(1, Math.floor(d.pUnit.troops * 0.6));
             this.log(`⚡ 单挑落败！${d.pUnit.name}负伤退回本队。`);
           }
-          this.busy = false;
+          this.busy = !!d.onResolved;
           this.updateHUD();
+          if (d.onResolved) { d.onResolved(); return; }
           if (!this.checkBattleEnd()) {
             this.checkAutoEndPhase();
           }
@@ -842,6 +867,12 @@
       if (!this.isPlayerTurn() || this.busy) return;
       const remaining = this.units.filter(u => u.alive && u.side === this.phase && !u.acted && u.confused === 0);
       if (remaining.length === 0) {
+        if (!this.autoBattle) {
+          const notice = `${this.day}-${this.phase}`;
+          if (this.phaseNotice !== notice) this.log('我军行动完毕，请点击「结束回合」继续。');
+          this.phaseNotice = notice;
+          return;
+        }
         setTimeout(() => {
           if (this.active && !this.busy && this.isPlayerTurn()) this.endPhase();
         }, 350);
@@ -996,7 +1027,7 @@
           const aTargets = this.computeAttackTargets(u);
           if (aTargets.length > 0) {
             aTargets.sort((a, b) => a.unit.troops - b.unit.troops);
-            this.performAttack(u, aTargets[0].unit);
+            if (this.performAttack(u, aTargets[0].unit, () => setTimeout(step, 340))) return;
           } else {
             u.acted = true;
           }

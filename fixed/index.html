@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>霸王的大陆 · 霓虹三国志</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>霸王的大陆 · 30城阵型战版</title>
+  <link rel="stylesheet" href="styles.css?v=30-1" />
 </head>
 <body>
   <!-- ==================== TITLE / SCENARIO SCREEN ==================== -->
@@ -13,7 +13,7 @@
     <div class="title-container">
       <div class="title-badge">三 国 志 II · 经 典 致 敬 版</div>
       <h1 class="game-title">霸王的大陆</h1>
-      <p class="game-subtitle">公元 189 年 · 群雄割据 · 内政养成 · 战棋攻城 · 武将单挑</p>
+      <p class="game-subtitle">公元 189 年 · 群雄割据 · 30城天下 · 阵型交锋 · 战棋攻城 · 武将单挑</p>
 
       <div class="title-actions-top">
         <button id="btn-continue-save" class="btn btn-gold hidden">继续上次征程</button>
@@ -50,7 +50,7 @@
       </div>
 
       <div class="top-center">
-        <div class="stat-chip"><span class="chip-icon">🏯</span>城池 <strong id="hud-cities">1</strong>/<span id="hud-total-cities">17</span></div>
+        <div class="stat-chip"><span class="chip-icon">🏯</span>城池 <strong id="hud-cities">1</strong>/<span id="hud-total-cities">30</span></div>
         <div class="stat-chip"><span class="chip-icon">⚔️</span>总兵 <strong id="hud-troops">0</strong></div>
         <div class="stat-chip"><span class="chip-icon">🪙</span>总金 <strong id="hud-gold">0</strong></div>
         <div class="stat-chip"><span class="chip-icon">🌾</span>总粮 <strong id="hud-food">0</strong></div>
@@ -83,7 +83,7 @@
         <div class="chronicle-panel">
           <div class="chronicle-header">
             <span>📜 天下大势 · 战报实录</span>
-            <span id="hud-difficulty-note" class="muted">目标：统一全部 17 座名城</span>
+            <span id="hud-difficulty-note" class="muted">目标：统一全部 30 座名城</span>
           </div>
           <div id="chronicle-log" class="chronicle-log"></div>
         </div>
@@ -284,6 +284,35 @@
     </div>
   </div>
 
+  <div id="formation-overlay" class="overlay hidden">
+    <section class="formation-arena" role="dialog" aria-modal="true" aria-labelledby="formation-title">
+      <header class="formation-header"><h2 id="formation-title">⚔ 两军对垒</h2><span id="formation-round"></span><span id="formation-terrain"></span></header>
+      <div class="formation-armies"><div><strong id="formation-attacker"></strong><p id="formation-attacker-stats"></p></div><span>攻　VS　守</span><div><strong id="formation-defender"></strong><p id="formation-defender-stats"></p></div></div>
+      <div class="formation-field"><canvas id="formation-canvas" width="1000" height="450" aria-label="两军阵型战场，可点选小队与行军目标"></canvas></div>
+      <p id="formation-selected" class="muted"></p>
+      <div class="formation-choices">
+        <button class="btn btn-ghost" data-formation="scale" title="中军稳进，攻守均衡">鱼鳞阵 · 均衡</button>
+        <button class="btn btn-ghost" data-formation="snake" title="纵队破阵，攻强守弱">长蛇阵 · 突破</button>
+        <button class="btn btn-ghost" data-formation="crane" title="两翼展开，侧击加成">鹤翼阵 · 包抄</button>
+        <button class="btn btn-ghost" data-formation="circle" title="护卫中军，防强攻缓">方圆阵 · 防守</button>
+        <button id="formation-begin" class="btn btn-gold">擂鼓开战</button>
+      </div>
+      <div class="formation-orders">
+        <button class="btn btn-primary" data-field-order="advance">全军推进</button>
+        <button class="btn btn-ghost" data-field-order="flank">两翼包抄</button>
+        <button class="btn btn-ghost" data-field-order="guard">坚守阵地</button>
+        <button class="btn btn-ghost" data-field-order="volley">弓兵齐射</button>
+        <button class="btn btn-danger" data-field-order="charge">武将突击</button>
+        <button id="formation-duel" class="btn btn-purple">阵前叫阵</button>
+        <button id="formation-retreat" class="btn btn-ghost" title="交锋后撤退额外损失我军5%兵力">鸣金撤回</button>
+        <button id="formation-return" class="btn btn-gold hidden">返回战棋地图</button>
+      </div>
+      <p id="formation-status" role="status" aria-live="polite"></p>
+      <div id="formation-log" class="formation-log"></div>
+      <p class="muted">每道军令推进一轮，随后等待指挥。最多交锋8轮后脱离接触；损失与单挑结果会保留到攻城战。</p>
+    </section>
+  </div>
+
   <!-- ==================== DUEL (一骑讨ち) MODAL ==================== -->
   <div id="duel-overlay" class="overlay hidden">
     <div class="duel-arena">
@@ -342,10 +371,11 @@
     </div>
   </div>
 
-  <script defer src="js/audio.js"></script>
-  <script defer src="js/data.js"></script>
-  <script defer src="js/engine.js"></script>
-  <script defer src="js/battle.js"></script>
-  <script defer src="js/ui.js"></script>
+  <script defer src="js/audio.js?v=30-1"></script>
+  <script defer src="js/data.js?v=30-1"></script>
+  <script defer src="js/engine.js?v=30-1"></script>
+  <script defer src="js/formations.js?v=30-1"></script>
+  <script defer src="js/battle.js?v=30-1"></script>
+  <script defer src="js/ui.js?v=30-1"></script>
 </body>
 </html>

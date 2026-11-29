@@ -489,18 +489,27 @@ test('ranged 2-tile archer shots and attacks on confused targets bypass formatio
   assert.equal(melee.troops, 600); // Confused defender cannot counterattack.
 });
 
-test('defending player cannot retreat on round 1 to cancel AI attack; attacker unengaged retreat grants no exp', () => {
+test('defending player cannot retreat before real contact (even at round 2 after 0-0 round 1) and suffers pursuit loss; attacker unengaged retreat grants no exp', () => {
   const { context, battle } = fixture();
   const field = context.BWDL.formations;
   field.active = true;
   field.playerSide = 'defender'; field.enemySide = 'attacker';
-  field.model = new context.BWDL.EngagementModel(fieldUnit(800), fieldUnit(900));
+  field.model = new context.BWDL.EngagementModel(fieldUnit(800, { war: 95 }), fieldUnit(800, { war: 75 }));
   field.phase = 'deployment';
   assert.equal(field.canRetreat(), false);
   field.phase = 'orders'; field.model.round = 1;
   assert.equal(field.canRetreat(), false);
+  // Even after round 1 ends 0-0 (round becomes 2, contacted still false), defender still cannot retreat!
   field.model.round = 2;
+  assert.equal(field.model.contacted, false);
+  assert.equal(field.canRetreat(), false);
+  // Once real combat contact occurs, defender may retreat but pays pursuit loss (12%-30%, well above 5%).
+  field.model.contacted = true;
   assert.equal(field.canRetreat(), true);
+  field.message = () => {}; field.updateUI = () => {};
+  field.finish('disengage', true);
+  const lossRatio = (800 - field.result.defenderTroops) / 800;
+  assert.ok(lossRatio >= 0.12 && lossRatio <= 0.30, `Expected pursuit loss in [0.12, 0.30], got ${lossRatio}`);
 
   let config;
   context.BWDL.formations.start = c => { config = c; };
@@ -512,6 +521,57 @@ test('defending player cannot retreat on round 1 to cancel AI attack; attacker u
   battle.performAttack(atk, def);
   config.onComplete({ attackerTroops: 800, defenderTroops: 800, engaged: false });
   assert.equal(atk.expGained, 0);
+});
+
+test('recruit logs governance drop, pingyuan routes via puyang instead of chenliu, stratagem damage is balanced, and invalid move click keeps move mode with feedback', () => {
+  const { context, engine, battle } = fixture();
+  // 1. Pingyuan -> Chenliu direct overlap removed; routes through Puyang.
+  const py = context.BWDL.CITIES.find(c => c.id === 'pingyuan');
+  const cl = context.BWDL.CITIES.find(c => c.id === 'chenliu');
+  const pu = context.BWDL.CITIES.find(c => c.id === 'puyang');
+  assert.equal(py.neighbors.includes('chenliu'), false);
+  assert.equal(cl.neighbors.includes('pingyuan'), false);
+  assert.equal(py.neighbors.includes('puyang'), true);
+  assert.equal(pu.neighbors.includes('chenliu'), true);
+
+  // 2. Recruiting 400 drops governance by 2 and mentions it in the message/log.
+  const city = engine.getCity('pingyuan');
+  city.gov = 100; city.gold = 500; city.food = 500;
+  const rec = engine.recruitTroops('pingyuan', 'g_liubei', 400);
+  assert.equal(rec.ok, true);
+  assert.equal(city.gov, 98);
+  assert.match(rec.msg, /统治度 -2（现 98）/);
+
+  // 3. Balanced stratagem formula: 105 + intel*1.9, terrain 1.65x.
+  battle.grid = [['plain', 'mountain']];
+  battle.fireTiles = {}; battle.updateHUD = () => {}; battle.addFloat = () => {};
+  battle.spawnParticles = () => {}; battle.log = () => {};
+  battle.checkBattleEnd = () => false; battle.checkAutoEndPhase = () => {};
+  const caster = { id: 'c', side: 'attacker', name: '刘备', intel: 80, mp: 100, expGained: 0, moved: false, acted: false, alive: true, x: 0, y: 0 };
+  const plainTarget = { id: 't1', side: 'defender', name: '守军', intel: 80, troops: 1000, alive: true, x: 0, y: 0 };
+  const rockSkill = context.BWDL.STRATAGEMS.find(s => s.id === 'rock');
+  battle.performStratagem(caster, plainTarget, rockSkill);
+  assert.equal(1000 - plainTarget.troops, Math.round(105 + 80 * 1.9)); // 257 on plain
+
+  const mtnTarget = { id: 't2', side: 'defender', name: '守军', intel: 80, troops: 1000, alive: true, x: 1, y: 0 };
+  battle.performStratagem(caster, mtnTarget, rockSkill);
+  assert.equal(1000 - mtnTarget.troops, Math.round((105 + 80 * 1.9) * 1.65)); // 424 on mountain
+
+  // 4. Clicking an unreachable tile in move mode keeps move mode active and logs feedback.
+  const logs = [];
+  battle.log = m => logs.push(m);
+  battle.active = true; battle.busy = false; battle.phase = 'attacker';
+  battle.config = { isPlayerAttacker: true };
+  battle.canvas = { width: 840, height: 585, getBoundingClientRect: () => ({ left: 0, top: 0, width: 840, height: 585 }) };
+  const u = { id: 'u1', side: 'attacker', name: '关羽', x: 0, y: 0, alive: true, moved: false, acted: false, confused: 0 };
+  battle.units = [u];
+  battle.selectedUnit = u;
+  battle.mode = 'move';
+  battle.reachableTiles = [{ x: 1, y: 0 }];
+  battle.onCanvasClick({ clientX: 70 * 5 + 10, clientY: 10 }); // Click far unreachable tile (5, 0)
+  assert.equal(battle.mode, 'move');
+  assert.equal(battle.reachableTiles.length, 1);
+  assert.ok(logs.some(m => m.includes('超出本回合移动范围')));
 });
 
 test('duel refusal clamps morale at 0 and ends engagement immediately when morale drops below 15', () => {

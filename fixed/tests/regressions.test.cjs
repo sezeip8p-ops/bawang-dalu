@@ -153,6 +153,7 @@ test('zero and partial food shortages penalize player and AI without negative tr
     const troops = engine.getCityTroops(cityId);
     const gov = city.gov;
     city.food = 0;
+    city.gold = 0; // Insolvent AI still suffers the same shortage rules.
     city.expected = { troops, gov };
   }
   engine.endTurn();
@@ -370,4 +371,95 @@ test('30-city saves retain new city progress and recruited frontier generals', (
   assert.equal(engine.getCity('jiangxia').gold,987);
   assert.equal(engine.getGeneral('g_lusu').troops,321);
   assert.equal(engine.getGeneral('g_lusu').level,4);
+});
+
+test('duel draw skips the inactive side for exactly its next turn, on either phase', () => {
+  for (const phase of ['attacker', 'defender']) {
+    const f = fixture();
+    const d = setupDuel(f, 1, 1);
+    const b = f.battle;
+    b.phase = phase; b.units = [d.pUnit, d.eUnit]; b.day = 1; b.maxDays = 30;
+    b.config = {isPlayerAttacker:true, attackerFood:100000, defenderFood:100000};
+    b.fireTiles = {}; b.showBanner = () => {}; b.grid = [['plain']];
+    b.units.forEach(u => {u.x = 0; u.y = 0;});
+    d.pUnit.confused = 0; d.eUnit.confused = 0;
+    b.handleDuelMove('ult'); f.timers.shift()();
+    const inactive = b.units.find(u => u.side !== phase);
+    const current = b.units.find(u => u.side === phase);
+    assert.equal(inactive.skipNextTurn, true);
+    assert.equal(current.skipNextTurn, undefined);
+    b.endPhase();
+    assert.equal(inactive.skipNextTurn, false);
+    assert.equal(inactive.acted, true); assert.equal(inactive.moved, true);
+    b.endPhase(); assert.equal(current.acted, false);
+    b.endPhase(); assert.equal(inactive.acted, false); assert.equal(inactive.moved, false);
+  }
+});
+
+test('invasion auto-saves before callback; refresh restores the advanced month and same attack', () => {
+  const {engine, storage} = fixture();
+  const attack = defense(); engine.runAITurns = () => attack;
+  let raw;
+  engine.endTurn(() => { raw = storage.get('bawang_dalu_save_bugfix_v1'); });
+  assert.ok(raw);
+  assert.equal(JSON.parse(raw).month, 2);
+  assert.deepEqual(JSON.parse(raw).pendingDefense, attack);
+  engine.state = null; engine.loadGame();
+  assert.equal(engine.state.month, 2);
+  assert.equal(engine.state.pendingDefense.targetCityId, attack.targetCityId);
+  engine.endTurn(); assert.equal(engine.state.month, 2);
+  assert.equal(storage.has('bawang_dalu_save_v1'), false);
+});
+
+test('storage failure keeps invasion blocking and the modal reports unsaved progress honestly', () => {
+  const {engine, context, ui, document} = fixture();
+  context.localStorage.setItem = () => {throw new Error('quota exceeded');};
+  engine.runAITurns = () => defense();
+  assert.doesNotThrow(() => engine.endTurn());
+  assert.ok(engine.state.pendingDefense);
+  ui.showDefenseModal(engine.state.pendingDefense);
+  assert.match(document.getElementById('modal-body').innerHTML, /自动存档失败/);
+  assert.equal(ui.modalDismissible, false);
+});
+
+test('solvent AI buys before upkeep at the current price, preventing avoidable desertion', () => {
+  for(const price of [7, 16]) {
+    const {engine, context} = fixture(); context.Math.random = () => 0.5;
+    engine.state.ricePrice = price;
+    const city = engine.getCity('nanpi'); city.food = 0; city.gold = 1000;
+    const troops = engine.getCityTroops(city.id), gov = city.gov;
+    const upkeep = Math.floor(troops * 0.045);
+    const lots = Math.ceil(upkeep * 3 / 100);
+    engine.endTurn();
+    assert.equal(engine.getCityTroops(city.id), troops);
+    assert.equal(city.gov, gov);
+    assert.equal(city.food, lots * 100 - upkeep);
+    assert.equal(city.gold, 1000 - lots * price + Math.floor(city.comm * 0.9));
+  }
+});
+
+test('AI food purchases are limited by cash, leave supplied cities alone, and never buy for players', () => {
+  const {engine} = fixture(); const ai = engine.getCity('nanpi');
+  engine.state.ricePrice = 10; ai.food = 0; ai.gold = 19;
+  engine.ensureAIFood(ai, 200);
+  assert.equal(ai.food, 100); assert.equal(ai.gold, 9);
+  engine.ensureAIFood(ai, 200);
+  assert.equal(ai.food, 100); assert.equal(ai.gold, 9);
+  ai.food = 400; ai.gold = 1000; engine.ensureAIFood(ai, 200);
+  assert.equal(ai.food, 400); assert.equal(ai.gold, 1000);
+  const player = engine.getCity('pingyuan'); player.food = 0; player.gold = 1000;
+  engine.ensureAIFood(player, 200);
+  assert.equal(player.food, 0); assert.equal(player.gold, 1000);
+});
+
+test('one-food shortages have zero governance penalty; half and full shortages scale up', () => {
+  for(const fraction of [0, 0.5, 1]) {
+    const {engine} = fixture(); const city = engine.getCity('pingyuan');
+    const upkeep = Math.floor(engine.getCityTroops(city.id) * 0.045);
+    const shortage = fraction === 0 ? 1 : Math.round(upkeep * fraction);
+    const gov = city.gov; city.food = upkeep - shortage;
+    engine.endTurn();
+    assert.equal(city.gov, gov - Math.round(5 * shortage / upkeep));
+    assert.ok(city.food >= 0);
+  }
 });

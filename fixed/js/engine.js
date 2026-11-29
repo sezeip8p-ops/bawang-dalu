@@ -813,6 +813,8 @@
           city.food += harvest;
           if (city.owner === this.state.playerFactionId) totalHarvest += harvest;
         }
+        // Buy before upkeep, so solvent AI cities do not starve needlessly.
+        if (city.owner !== this.state.playerFactionId) this.ensureAIFood(city, upkeepFood);
         // Harvest is available before this month's upkeep. Both player and AI
         // suffer proportional desertion (up to 10%) when food runs short.
         const shortage = Math.max(0, upkeepFood - city.food);
@@ -825,9 +827,10 @@
             gen.troops -= loss;
             deserters += loss;
           });
-          city.gov = clamp(city.gov - 5, 0, 100);
+          const govLoss = Math.round(5 * shortage / upkeepFood);
+          city.gov = clamp(city.gov - govLoss, 0, 100);
           if (city.owner === this.state.playerFactionId) {
-            this.addLog(`🌾 ${city.name}军粮短缺 ${shortage} 石，逃兵 ${deserters} 人，统治度 -5！`, 'danger');
+            this.addLog(`🌾 ${city.name}军粮短缺 ${shortage} 石，逃兵 ${deserters} 人，统治度 -${govLoss}！`, 'danger');
           }
         }
         // Small monthly steady trickle so gameplay flows smoothly
@@ -846,9 +849,22 @@
       this.state.pendingDefense = pendingPlayerDefense;
 
       this.checkVictoryOrDefeat();
+      // Persist the advanced month and the invasion before showing a blocking modal.
+      if (pendingPlayerDefense) this.saveGame();
       if (pendingPlayerDefense && onPlayerAttacked) {
         onPlayerAttacked(pendingPlayerDefense);
       }
+    }
+
+    ensureAIFood(city, upkeepFood) {
+      if (!city.owner || city.owner === this.state.playerFactionId || upkeepFood <= 0) return;
+      if (city.food >= upkeepFood * 2) return;
+      // Same market price and 100-food lots as player trades; no free resources.
+      const price = this.state.ricePrice;
+      const lots = Math.min(Math.ceil((upkeepFood * 3 - city.food) / 100), Math.floor(city.gold / price));
+      if (lots <= 0) return;
+      city.gold -= lots * price;
+      city.food += lots * 100;
     }
 
     runAITurns() {

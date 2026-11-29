@@ -496,10 +496,11 @@
 
     // ==================== INTERACTIVE MODALS ====================
     showDefenseModal(config) {
+      const saved = BWDL.engine.saveGame();
       this.openModal(
         '🚨 紧急军情 · 敌军来袭！',
         `<p><strong>${BWDL.engine.getFaction(config.attackerFactionId).name}</strong>率领大军自【${BWDL.engine.getCity(config.fromCityId).name}】突袭我方【${BWDL.engine.getCity(config.targetCityId).name}】！</p>
-         <p class="muted" style="margin-top:8px;">请先完成守城战；存档后继续征程也将恢复本次来袭。</p>`,
+         <p class="muted" style="margin-top:8px;">${saved ? '已自动存档，刷新后继续征程仍需处理本次来袭。' : '自动存档失败（浏览器存储不可用或已满），请勿刷新或关闭页面，以免丢失进度。'}</p>`,
         [{ label: '⚔️ 率军迎敌！', cls: 'btn-danger', onClick: () => {
           this.closeModal(true);
           this.launchBattle(config);
@@ -1208,7 +1209,7 @@
         `
           <ol class="guide-list">
             <li><strong>战略目标</strong>：发展内政、招揽三国名将、攻克全部 30 座名城一统天下！</li>
-            <li><strong>季节收入与指令书</strong>：每月拥有有限的<strong>指令书</strong>；<strong>4 月</strong>征收春季赋税（取决于商业），<strong>10 月</strong>秋季丰收（取决于土地）。每月米价会波动，可低买高卖。驻军缺粮时，按缺口比例流失最多 10% 兵力，并降低 5 点统治度（玩家与电脑同样适用）。</li>
+            <li><strong>季节收入与指令书</strong>：每月拥有有限的<strong>指令书</strong>；<strong>4 月</strong>征收春季赋税（取决于商业），<strong>10 月</strong>秋季丰收（取决于土地）。每月米价会波动，可低买高卖。驻军缺粮时，按缺口比例流失最多 10% 兵力，并按缺粮比例降低 0～5 点统治度（玩家与电脑同样适用；电脑会优先按市价买粮）。</li>
             <li><strong>经典「搜索」与「学问读书」</strong>：城池旁带 <strong>✨</strong> 标记代表城内藏有在野名将（如赵云、诸葛亮、郭嘉、周瑜、典韦、司马懿等）！执行<strong>「学问读书」</strong>可永久提升智力，解锁<strong>火计、疑心、水计、落石、业火炎阵</strong>等强力计谋！</li>
             <li><strong>战棋攻城</strong>：兵种相克为 <strong>骑兵 → 步兵 → 弓兵 → 骑兵</strong>（弓兵可 2 格远射）。森林放<strong>火计</strong>、河道放<strong>水计</strong>、山地放<strong>落石</strong>均享受近双倍伤害！攻方直接占领敌方<strong>【主城】</strong>或全歼敌军即告克城。</li>
             <li><strong>两军阵型战</strong>：手动攻击接敌后，先选择鱼鳞、长蛇、鹤翼或方圆阵，再擂鼓开战。逐轮下达推进、包抄、坚守、齐射、武将突击；点选小队后可指定行军位置或目标。第二轮起可叫阵，最多八轮后脱离接触，手动返回战棋继续攻城。鸣金撤回在交锋后额外损失5%兵力。自动托管开启时采用快速结算。</li>

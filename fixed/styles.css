@@ -1244,3 +1244,28 @@ html, body {
     margin: auto 0;
   }
 }
+
+/* Thirty-city edition: manually commanded army engagements. */
+#formation-overlay { z-index: 140; overflow-y: auto; padding: 20px; align-items: flex-start; }
+.formation-arena { width: min(1100px, 100%); margin: auto; padding: 22px; border: 1px solid #536b61; background: #111d24; border-radius: 15px; box-shadow: 0 20px 90px #000a; }
+.formation-header { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; color: #e7c77d; }
+.formation-header h2 { margin: 0 auto 0 0; font-size: 24px; }
+.formation-armies { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin: 18px 0 10px; }
+.formation-armies > div:first-child { color: #84e5bf; }
+.formation-armies > div:last-child { color: #ff9b90; text-align: right; }
+.formation-armies p { margin: 6px 0; font-size: 13px; }
+.formation-field { border: 2px solid #73613e; border-radius: 6px; overflow: hidden; background: #3b5131; }
+#formation-canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; touch-action: manipulation; }
+.formation-choices, .formation-orders { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.formation-choices .active { border-color: #e7c77d; background: #554728; color: #fff0bf; }
+#formation-status { padding: 12px; background: #23343a; border-left: 3px solid #e7c77d; line-height: 1.6; }
+.formation-log { max-height: 105px; overflow-y: auto; font-size: 12px; color: #b9c7c5; }
+.formation-log > div { padding: 4px 0; border-bottom: 1px solid #ffffff0d; }
+@media (max-width: 650px) {
+  #formation-overlay { padding: 6px; }
+  .formation-arena { padding: 12px; }
+  .formation-header { gap: 8px; font-size: 12px; }
+  .formation-armies { font-size: 12px; gap: 5px; }
+  .formation-armies p { font-size: 11px; }
+  .formation-orders .btn, .formation-choices .btn { font-size: 12px; padding: 9px; }
+}

@@ -20,3 +20,11 @@ https://sezeip8p-ops.github.io/bawang-dalu/
 - `js/battle.js` — Canvas 战棋战场、寻路、计谋粒子特效、单挑与战场 AI
 - `js/ui.js` — SVG 九州战略大地图与全部交互界面
 - `js/audio.js` — Web Audio 程序化战鼓与古风音效
+
+## 原版与漏洞修复版
+
+- [原版：保留现有玩法与原存档](https://sezeip8p-ops.github.io/bawang-dalu/)
+- [漏洞修复版：独立入口与独立存档](https://sezeip8p-ops.github.io/bawang-dalu/fixed/)
+
+修复版位于 `fixed/`，说明与测试见 [fixed/README.md](fixed/README.md)。
+原版代码基准：`2e4d580117a1151e2c6cacb19c362c084647a7e1`，备份分支 `backup/original-2026-11-29`。

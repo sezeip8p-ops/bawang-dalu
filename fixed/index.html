@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>霸王的大陆 · 霓虹三国志</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ==================== TITLE / SCENARIO SCREEN ==================== -->
+  <div id="title-screen" class="screen active">
+    <div class="title-bg-grid"></div>
+    <div class="title-container">
+      <div class="title-badge">三 国 志 II · 经 典 致 敬 版</div>
+      <h1 class="game-title">霸王的大陆</h1>
+      <p class="game-subtitle">公元 189 年 · 群雄割据 · 内政养成 · 战棋攻城 · 武将单挑</p>
+
+      <div class="title-actions-top">
+        <button id="btn-continue-save" class="btn btn-gold hidden">继续上次征程</button>
+        <button id="btn-how-to-play" class="btn btn-ghost">玩法指南</button>
+      </div>
+
+      <div class="section-label">选择你的君主势力，一统九州</div>
+      <div id="faction-grid" class="faction-grid"></div>
+
+      <div class="title-footer">
+        <div id="selected-faction-preview" class="faction-preview"></div>
+        <button id="btn-start-game" class="btn btn-primary btn-lg" disabled>起兵伐乱 · 开始霸业</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN STRATEGY SCREEN ==================== -->
+  <div id="game-screen" class="screen">
+    <!-- Top HUD -->
+    <header class="top-bar">
+      <div class="top-left">
+        <div class="lord-pill" id="hud-lord-pill">
+          <span class="lord-dot" id="hud-lord-dot"></span>
+          <span id="hud-lord-name">刘备</span>
+        </div>
+        <div class="date-box">
+          <span id="hud-date">189年 1月</span>
+          <span id="hud-season" class="season-tag">春</span>
+        </div>
+        <div class="order-box" title="每月指令书：执行内政、人事、军事均消耗1点指令">
+          <span class="order-label">指令书</span>
+          <span id="hud-orders" class="order-val">5 / 5</span>
+        </div>
+      </div>
+
+      <div class="top-center">
+        <div class="stat-chip"><span class="chip-icon">🏯</span>城池 <strong id="hud-cities">1</strong>/<span id="hud-total-cities">17</span></div>
+        <div class="stat-chip"><span class="chip-icon">⚔️</span>总兵 <strong id="hud-troops">0</strong></div>
+        <div class="stat-chip"><span class="chip-icon">🪙</span>总金 <strong id="hud-gold">0</strong></div>
+        <div class="stat-chip"><span class="chip-icon">🌾</span>总粮 <strong id="hud-food">0</strong></div>
+        <div class="stat-chip"><span class="chip-icon">📈</span>米价 <strong id="hud-rice-price">10</strong></div>
+      </div>
+
+      <div class="top-right">
+        <button id="btn-audio-toggle" class="btn btn-icon" title="开关音效">🔊</button>
+        <button id="btn-save-game" class="btn btn-ghost btn-sm">存档</button>
+        <button id="btn-help-ingame" class="btn btn-ghost btn-sm">指南</button>
+        <button id="btn-end-turn" class="btn btn-primary">结束本月 ▶</button>
+      </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="main-layout">
+      <!-- Left: Interactive Map + Chronicle Log -->
+      <section class="map-section">
+        <div class="map-wrapper" id="map-wrapper">
+          <svg id="china-map" viewBox="0 0 1000 660" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="map-legend">
+            <span class="legend-item"><span class="dot player-dot"></span>我方城池</span>
+            <span class="legend-item"><span class="dot enemy-dot"></span>敌方城池</span>
+            <span class="legend-item"><span class="dot neutral-dot"></span>空城/在野</span>
+            <span class="legend-hint">点击城池查看详情 · 绿色虚线可出征/输送</span>
+          </div>
+          <div id="map-toast" class="map-toast hidden"></div>
+        </div>
+
+        <div class="chronicle-panel">
+          <div class="chronicle-header">
+            <span>📜 天下大势 · 战报实录</span>
+            <span id="hud-difficulty-note" class="muted">目标：统一全部 17 座名城</span>
+          </div>
+          <div id="chronicle-log" class="chronicle-log"></div>
+        </div>
+      </section>
+
+      <!-- Right: City Inspector & Command Console -->
+      <aside class="side-panel">
+        <div class="city-header-card" id="city-header-card">
+          <div class="city-title-row">
+            <div>
+              <h2 id="panel-city-name">平原</h2>
+              <span id="panel-city-owner" class="owner-badge">刘备军</span>
+            </div>
+            <div class="city-governor">
+              <span class="muted">太守</span>
+              <strong id="panel-city-governor">刘备</strong>
+            </div>
+          </div>
+
+          <div class="city-stats-grid">
+            <div class="c-stat"><span>🪙 金币</span><strong id="c-gold">0</strong></div>
+            <div class="c-stat"><span>🌾 粮草</span><strong id="c-food">0</strong></div>
+            <div class="c-stat"><span>⚔️ 兵力</span><strong id="c-troops">0</strong></div>
+            <div class="c-stat"><span>👥 人口</span><strong id="c-pop">0</strong></div>
+            <div class="c-stat"><span>🌱 土地</span><strong id="c-land">0</strong></div>
+            <div class="c-stat"><span>🏮 商业</span><strong id="c-comm">0</strong></div>
+            <div class="c-stat"><span>❤️ 统治</span><strong id="c-gov">0</strong></div>
+            <div class="c-stat"><span>🛡️ 城防</span><strong id="c-def">0</strong></div>
+          </div>
+        </div>
+
+        <!-- Command Tabs -->
+        <div class="cmd-tabs" id="cmd-tabs">
+          <button class="cmd-tab active" data-tab="domestic">内政</button>
+          <button class="cmd-tab" data-tab="personnel">人事</button>
+          <button class="cmd-tab" data-tab="military">军事</button>
+        </div>
+
+        <!-- Command Buttons Area -->
+        <div class="cmd-body" id="cmd-body">
+          <div class="cmd-pane active" id="pane-domestic">
+            <button class="cmd-btn" data-action="develop_land">
+              <span class="cmd-icon">🌱</span>
+              <div><strong>开垦土地</strong><small>耗金50 · 提升秋收粮产</small></div>
+            </button>
+            <button class="cmd-btn" data-action="develop_comm">
+              <span class="cmd-icon">🏮</span>
+              <div><strong>发展商业</strong><small>耗金50 · 提升春季税收</small></div>
+            </button>
+            <button class="cmd-btn" data-action="charity">
+              <span class="cmd-icon">❤️</span>
+              <div><strong>施舍巡查</strong><small>耗粮100 · 提升统治度</small></div>
+            </button>
+            <button class="cmd-btn" data-action="fortify">
+              <span class="cmd-icon">🛡️</span>
+              <div><strong>修筑城防</strong><small>耗金80 · 增强守城防御</small></div>
+            </button>
+            <button class="cmd-btn" data-action="trade_rice">
+              <span class="cmd-icon">⚖️</span>
+              <div><strong>粮商买卖</strong><small>低买高卖 · 调节金粮</small></div>
+            </button>
+            <button class="cmd-btn" data-action="recruit_troops">
+              <span class="cmd-icon">🪖</span>
+              <div><strong>征兵编军</strong><small>募兵并分配给城内武将</small></div>
+            </button>
+          </div>
+
+          <div class="cmd-pane" id="pane-personnel">
+            <button class="cmd-btn" data-action="search">
+              <span class="cmd-icon">🔍</span>
+              <div><strong>搜索人才/宝物</strong><small>寻访在野名将与传世神兵</small></div>
+            </button>
+            <button class="cmd-btn" data-action="study">
+              <span class="cmd-icon">📚</span>
+              <div><strong>学问读书</strong><small>耗金80 · 提升智力解锁计谋</small></div>
+            </button>
+            <button class="cmd-btn" data-action="train">
+              <span class="cmd-icon">🥋</span>
+              <div><strong>演武练兵</strong><small>耗金60 · 提升武力与经验</small></div>
+            </button>
+            <button class="cmd-btn" data-action="reward">
+              <span class="cmd-icon">🎁</span>
+              <div><strong>赏赐褒奖</strong><small>耗金60 · 提升武将忠诚度</small></div>
+            </button>
+            <button class="cmd-btn" data-action="equip">
+              <span class="cmd-icon">🗡️</span>
+              <div><strong>赐予神兵</strong><small>装备宝库中的神兵宝马</small></div>
+            </button>
+            <button class="cmd-btn" data-action="espionage">
+              <span class="cmd-icon">🕵️</span>
+              <div><strong>离间招揽</strong><small>策反相邻敌城的低忠武将</small></div>
+            </button>
+          </div>
+
+          <div class="cmd-pane" id="pane-military">
+            <button class="cmd-btn cmd-btn-danger" data-action="attack">
+              <span class="cmd-icon">🔥</span>
+              <div><strong>出征攻城</strong><small>统军攻打相邻城池（战棋）</small></div>
+            </button>
+            <button class="cmd-btn" data-action="transport">
+              <span class="cmd-icon">🐎</span>
+              <div><strong>调兵运粮</strong><small>向相邻己方城池输送武将物资</small></div>
+            </button>
+            <button class="cmd-btn" data-action="switch_troop">
+              <span class="cmd-icon">🏹</span>
+              <div><strong>更换兵种</strong><small>步兵 / 骑兵 / 弓兵 相克转换</small></div>
+            </button>
+            <button class="cmd-btn" data-action="auto_manage">
+              <span class="cmd-icon">⚡</span>
+              <div><strong>一键内政</strong><small>自动执行推荐开垦或商业</small></div>
+            </button>
+          </div>
+        </div>
+
+        <div id="enemy-city-notice" class="enemy-city-notice hidden">
+          <p>此城为他方势力所占。</p>
+          <p class="muted">选中己方相邻城池，即可发动<strong>「出征攻城」</strong>或<strong>「离间招揽」</strong>！</p>
+        </div>
+
+        <!-- City Generals List -->
+        <div class="generals-section">
+          <div class="generals-header">
+            <span>⚔️ 驻城武将 (<span id="panel-gen-count">0</span>)</span>
+            <span class="muted">武 / 智 / 德 / 兵</span>
+          </div>
+          <div id="panel-generals-list" class="generals-list"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ==================== TACTICAL BATTLE OVERLAY ==================== -->
+  <div id="battle-overlay" class="overlay hidden">
+    <div class="battle-shell">
+      <div class="battle-top-bar">
+        <div class="battle-title-group">
+          <span class="battle-badge">战棋合战</span>
+          <h2 id="battle-title">洛阳攻防战</h2>
+          <span id="battle-day" class="battle-day">第 1 / 30 天</span>
+        </div>
+        <div class="battle-sides-bar">
+          <div class="side-summary attacker">
+            <span id="b-atk-name">刘备军</span>
+            <span>⚔️ <strong id="b-atk-troops">0</strong></span>
+            <span>🌾 <strong id="b-atk-food">0</strong></span>
+          </div>
+          <span class="vs-pill">VS</span>
+          <div class="side-summary defender">
+            <span id="b-def-name">董卓军</span>
+            <span>⚔️ <strong id="b-def-troops">0</strong></span>
+            <span>🌾 <strong id="b-def-food">0</strong></span>
+          </div>
+        </div>
+        <div class="battle-top-controls">
+          <button id="btn-battle-auto" class="btn btn-ghost btn-sm">自动托管: 关</button>
+          <button id="btn-battle-end-turn" class="btn btn-primary btn-sm">结束本回合</button>
+          <button id="btn-battle-retreat" class="btn btn-danger btn-sm">撤退</button>
+        </div>
+      </div>
+
+      <div class="battle-main">
+        <div class="battle-canvas-wrap">
+          <canvas id="battle-canvas" width="840" height="585"></canvas>
+          <div id="battle-banner" class="battle-banner hidden">我军回合</div>
+        </div>
+
+        <aside class="battle-sidebar">
+          <div class="battle-card">
+            <h3>当前选中部队</h3>
+            <div id="b-unit-info" class="b-unit-info">
+              <p class="muted">点击战场上的我方武将下达指令</p>
+            </div>
+          </div>
+
+          <div class="battle-card">
+            <h3>战场指令</h3>
+            <div id="b-action-buttons" class="b-action-grid">
+              <button class="btn btn-ghost" id="b-act-move" disabled>👣 移动</button>
+              <button class="btn btn-danger" id="b-act-attack" disabled>⚔️ 攻击</button>
+              <button class="btn btn-gold" id="b-act-skill" disabled>🔥 计谋</button>
+              <button class="btn btn-purple" id="b-act-duel" disabled>⚡ 单挑</button>
+              <button class="btn btn-ghost" id="b-act-wait" disabled>⏸ 待机</button>
+            </div>
+            <div id="b-skills-drawer" class="b-skills-drawer hidden"></div>
+          </div>
+
+          <div class="battle-card">
+            <h3>地形情报</h3>
+            <div id="b-terrain-info" class="b-terrain-info">悬停或点击地块查看地形加成</div>
+          </div>
+
+          <div class="battle-card battle-log-card">
+            <h3>战场急报</h3>
+            <div id="b-log" class="b-log"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DUEL (一骑讨ち) MODAL ==================== -->
+  <div id="duel-overlay" class="overlay hidden">
+    <div class="duel-arena">
+      <div class="duel-header">
+        <span class="duel-tag">⚔️ 一 骑 讨 ち · 武将单挑 ⚔️</span>
+        <span id="duel-round">第 1 合</span>
+      </div>
+
+      <div class="duel-fighters">
+        <div class="fighter-card left" id="duel-left-card">
+          <div class="fighter-avatar" id="duel-p-avatar">关</div>
+          <h3 id="duel-p-name">关羽</h3>
+          <div class="fighter-meta" id="duel-p-meta">武力 97 · 兵器 青龙偃月刀</div>
+          <div class="bar-wrap"><div class="bar-fill hp-fill" id="duel-p-hp-bar"></div></div>
+          <div class="bar-text">体力 <span id="duel-p-hp">100/100</span></div>
+          <div class="bar-wrap sm"><div class="bar-fill rage-fill" id="duel-p-rage-bar"></div></div>
+          <div class="bar-text sm">斗气 <span id="duel-p-rage">0%</span></div>
+        </div>
+
+        <div class="duel-center-stage">
+          <div id="duel-clash-fx" class="duel-clash-fx">VS</div>
+          <div id="duel-narration" class="duel-narration">两将勒马阵前，杀气冲天！选择你的招式：</div>
+        </div>
+
+        <div class="fighter-card right" id="duel-right-card">
+          <div class="fighter-avatar enemy" id="duel-e-avatar">华</div>
+          <h3 id="duel-e-name">华雄</h3>
+          <div class="fighter-meta" id="duel-e-meta">武力 92</div>
+          <div class="bar-wrap"><div class="bar-fill hp-fill enemy" id="duel-e-hp-bar"></div></div>
+          <div class="bar-text">体力 <span id="duel-e-hp">100/100</span></div>
+          <div class="bar-wrap sm"><div class="bar-fill rage-fill" id="duel-e-rage-bar"></div></div>
+          <div class="bar-text sm">斗气 <span id="duel-e-rage">0%</span></div>
+        </div>
+      </div>
+
+      <div class="duel-hint">招式克制：<strong>猛攻</strong> 克 <strong>格挡</strong> · <strong>格挡</strong> 克 <strong>快斩</strong> · <strong>快斩</strong> 克 <strong>猛攻</strong></div>
+
+      <div class="duel-controls" id="duel-controls">
+        <button class="btn btn-danger duel-btn" data-move="heavy">💥 猛攻<small>破防重击</small></button>
+        <button class="btn btn-primary duel-btn" data-move="quick">⚡ 快斩<small>抢攻打断</small></button>
+        <button class="btn btn-ghost duel-btn" data-move="guard">🛡️ 格挡<small>防反回气</small></button>
+        <button class="btn btn-gold duel-btn" id="btn-duel-ult" data-move="ult" disabled>🔥 必杀技<small>斗气100%释放</small></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== GENERIC MODAL DIALOG ==================== -->
+  <div id="modal-overlay" class="overlay hidden">
+    <div class="modal-card" id="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">标题</h3>
+        <button id="modal-close" class="btn-close">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/battle.js"></script>
+  <script defer src="js/ui.js"></script>
+</body>
+</html>

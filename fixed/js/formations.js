@@ -89,12 +89,15 @@
         const locked = enemies.find(e => e.id === squad.targetId);
         const target = locked || [...enemies].sort((a, b) => distance(squad, a) - distance(squad, b))[0];
         let destination = squad.destination || target;
-        if (party.order === 'flank' && !squad.destination && squad.kind !== 'archer') {
-          const wingY = squad.id.endsWith('-0') || squad.id.endsWith('-1') ? 1 : 7;
-          if (Math.abs(squad.y - wingY) > 0.5 && distance(squad, target) > 2) destination = { x: squad.x, y: wingY };
+        if (party.order === 'flank' && !squad.destination && squad.kind !== 'archer' && squad.kind !== 'general') {
+          const idx = Number(squad.id.split('-')[1]) || 0;
+          const wingY = idx % 2 === 0 ? 1 : 7;
+          if (Math.abs(squad.y - wingY) > 0.5 && distance(squad, target) > 2) {
+            destination = { x: clamp(squad.x + (squad.side === 'attacker' ? 1.5 : -1.5), 0.6, 18.4), y: wingY };
+          }
         }
         const range = squad.kind === 'archer' ? (party.order === 'volley' ? 7 : 5) : 1.5;
-        const hold = party.order === 'guard' || (party.order === 'volley' && squad.kind !== 'archer');
+        const hold = !squad.destination && (party.order === 'guard' || (party.order === 'volley' && squad.kind !== 'archer'));
         if (!hold && (squad.destination || distance(squad, target) > range * 0.85)) {
           let speed = squad.kind === 'cavalry' ? 0.62 : 0.45;
           if (squad.kind === 'general') speed = party.order === 'charge' ? 0.9 : 0.3;
@@ -141,11 +144,34 @@
     }
     syncFromUnits() {
       for (const party of Object.values(this.parties)) {
-        const total = Math.max(0, party.unit.troops);
+        const total = Math.max(0, Math.floor(party.unit.troops));
         const alive = party.squads.filter(s => s.troops > 0);
         const targets = alive.length ? alive : party.squads;
+        const weights = targets.map(s => s.troops);
+        const prevTotal = weights.reduce((sum, n) => sum + n, 0);
         party.squads.forEach(s => { s.troops = 0; });
-        targets.forEach((s, i) => { s.troops = Math.floor(total / targets.length) + (i < total % targets.length ? 1 : 0); });
+        if (total <= 0) continue;
+        if (prevTotal > 0) {
+          let assigned = 0;
+          const shares = targets.map((s, i) => {
+            const exact = total * weights[i] / prevTotal;
+            const base = Math.floor(exact);
+            assigned += base;
+            return { squad: s, base, rem: exact - base };
+          });
+          shares.sort((a, b) => b.rem - a.rem);
+          let left = total - assigned;
+          shares.forEach(item => {
+            item.squad.troops = item.base + (left > 0 ? 1 : 0);
+            if (left > 0) left--;
+            if (item.squad.troops > item.squad.initial) item.squad.initial = item.squad.troops;
+          });
+        } else {
+          targets.forEach((s, i) => {
+            s.troops = Math.floor(total / targets.length) + (i < total % targets.length ? 1 : 0);
+            if (s.troops > s.initial) s.initial = s.troops;
+          });
+        }
       }
     }
     outcome() {
@@ -175,7 +201,7 @@
         this.phase = 'orders'; this.message('战鼓已响。选择军令，或点选我方小队再点击地面指定行军位置。'); this.updateUI();
       });
       document.getElementById('formation-retreat').addEventListener('click', () => {
-        if (!this.active || this.phase === 'resolving' || this.phase === 'duel' || this.phase === 'result') return;
+        if (!this.canRetreat()) return;
         this.finish('disengage', true);
       });
       document.getElementById('formation-duel').addEventListener('click', () => this.challenge());
@@ -236,14 +262,22 @@
       }
       this.updateUI();
     }
+    canRetreat() {
+      if (!this.active || !this.model) return false;
+      if (this.playerSide === 'defender') return this.phase === 'orders' && this.model.round >= 2;
+      return ['orders', 'deployment'].includes(this.phase);
+    }
     challenge() {
       if (this.phase !== 'orders' || this.model.round < 2 || this.duelUsed) return;
       this.duelUsed = true;
       const p = this.model.parties[this.playerSide].unit;
       const e = this.model.parties[this.enemySide].unit;
       if (p.war - e.war > 22 && Math.random() < 0.75) {
-        this.model.parties[this.enemySide].morale -= 6;
-        this.message(`${e.name}拒绝出阵，敌军士气 -6；本次交锋不能再次叫阵。`); this.updateUI(); return;
+        this.model.parties[this.enemySide].morale = Math.max(0, this.model.parties[this.enemySide].morale - 6);
+        this.message(`${e.name}拒绝出阵，敌军士气 -6；本次交锋不能再次叫阵。`);
+        const outcome = this.model.outcome();
+        if (outcome) { this.finish(outcome); return; }
+        this.updateUI(); return;
       }
       for (const party of Object.values(this.model.parties)) party.unit.troops = this.model.total(party.side);
       this.phase = 'duel'; this.updateUI();
@@ -257,12 +291,19 @@
     finish(outcome, retreat = false) {
       if (this.phase === 'result') return;
       this.phase = 'result';
-      if (retreat && this.model.round > 1) {
-        this.model.parties[this.playerSide].squads.forEach(s => { s.troops = Math.floor(s.troops * 0.95); });
+      const engaged = this.model.round > 1 || this.duelUsed || this.tickCount > 0;
+      if (retreat && (engaged || this.playerSide === 'defender')) {
+        const squads = this.model.parties[this.playerSide].squads;
+        const before = this.model.total(this.playerSide);
+        squads.forEach(s => { if (s.troops > 1) s.troops = Math.floor(s.troops * 0.95); });
+        if (before > 1 && this.model.total(this.playerSide) === before) {
+          const largest = [...squads].sort((a, b) => b.troops - a.troops)[0];
+          if (largest && largest.troops > 1) largest.troops -= 1;
+        }
       }
-      this.result = { attackerTroops: this.model.total('attacker'), defenderTroops: this.model.total('defender'), outcome };
+      this.result = { attackerTroops: this.model.total('attacker'), defenderTroops: this.model.total('defender'), outcome, engaged };
       this.message(outcome === 'disengage'
-        ? '两军脱离接触。本次伤亡保留，返回战棋地图继续调度。'
+        ? (engaged ? '两军脱离接触。本次伤亡保留，返回战棋地图继续调度。' : '我军阵前收兵，未发生实质交锋。')
         : `${this.model.parties[outcome.startsWith('attacker') ? 'attacker' : 'defender'].unit.name}所部溃败！请返回战棋地图查看战局。`);
       this.updateUI();
     }
@@ -290,7 +331,11 @@
       document.querySelectorAll('[data-field-order]').forEach(b => { b.disabled = this.phase !== 'orders'; });
       document.getElementById('formation-begin').classList.toggle('hidden', this.phase !== 'deployment');
       document.getElementById('formation-duel').disabled = this.phase !== 'orders' || this.model.round < 2 || this.duelUsed;
-      document.getElementById('formation-retreat').disabled = !['orders', 'deployment'].includes(this.phase);
+      const retreatBtn = document.getElementById('formation-retreat');
+      retreatBtn.disabled = !this.canRetreat();
+      retreatBtn.title = this.playerSide === 'defender' && this.model.round < 2
+        ? '敌军迎面杀来，至少交锋 1 轮后方可鸣金脱战'
+        : '交锋后撤退额外损失我军5%兵力';
       document.getElementById('formation-return').classList.toggle('hidden', this.phase !== 'result');
     }
     draw(now) {

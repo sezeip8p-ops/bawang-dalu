@@ -510,7 +510,8 @@
     }
 
     performAttack(attacker, defender, afterAttack = null) {
-      if (!this.autoBattle && BWDL.formations && (this.config.isPlayerAttacker || this.config.isPlayerDefender)) {
+      const canEngageFormation = dist(attacker, defender) <= 1 && !(defender.confused > 0);
+      if (!this.autoBattle && BWDL.formations && canEngageFormation && (this.config.isPlayerAttacker || this.config.isPlayerDefender)) {
         const beforeA = attacker.troops, beforeD = defender.troops;
         this.busy = true; this.mode = 'idle'; this.targetTiles = [];
         const terrain = this.grid[defender.y][defender.x];
@@ -520,10 +521,13 @@
           cityDefense: terrain === 'castle' ? BWDL.engine.getCity(this.config.targetCityId).def : 0,
           onComplete: result => {
             attacker.troops = result.attackerTroops; defender.troops = result.defenderTroops;
-            attacker.moved = true; attacker.acted = true; attacker.expGained += 28;
+            attacker.moved = true; attacker.acted = true;
+            if (result.engaged !== false) attacker.expGained += 28;
             if (attacker.alive && attacker.troops <= 0) this.defeatUnit(attacker, defender);
             if (defender.alive && defender.troops <= 0) this.defeatUnit(defender, attacker);
-            this.log(`⚔️ 阵战结束：${attacker.name}损失 ${beforeA - attacker.troops}，${defender.name}损失 ${beforeD - defender.troops}。`);
+            this.log(result.engaged === false
+              ? `🏳️ ${attacker.name}阵前收兵，双方未发生实质交锋。`
+              : `⚔️ 阵战结束：${attacker.name}损失 ${beforeA - attacker.troops}，${defender.name}损失 ${beforeD - defender.troops}。`);
             this.busy = false; this.updateHUD();
             if (this.checkBattleEnd()) return;
             if (afterAttack) { this.busy = true; afterAttack(); }

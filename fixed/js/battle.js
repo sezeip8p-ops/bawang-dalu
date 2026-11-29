@@ -838,6 +838,11 @@
             d.eUnit.troops = Math.max(1, Math.floor(d.eUnit.troops * 0.6));
             d.eUnit.moved = true;
             d.eUnit.acted = true;
+            // The inactive side has not received its turn yet. Preserve the
+            // injury across the next phase reset (also works when defending).
+            for (const unit of [d.pUnit, d.eUnit]) {
+              if (unit.side !== this.phase) unit.skipNextTurn = true;
+            }
             this.log(`⚡ 单挑平局！${d.pUnit.name}与${d.eUnit.name}两败俱伤，双方各损四成兵力。`);
           } else if (playerWon) {
             d.pUnit.expGained += 80;
@@ -929,6 +934,12 @@
             u.confused -= 1;
             u.acted = true;
             u.moved = true;
+          }
+          if (u.skipNextTurn) {
+            u.skipNextTurn = false;
+            u.acted = true;
+            u.moved = true;
+            this.log(`🩹 ${u.name}单挑负伤，本回合休整。`);
           }
         }
       });

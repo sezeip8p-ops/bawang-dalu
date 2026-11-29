@@ -1284,9 +1284,16 @@ html, body {
   padding: 1px 7px;
   white-space: nowrap;
 }
-.cmd-btn.cmd-btn-exhausted {
-  opacity: 0.52;
+.cmd-btn.cmd-btn-exhausted,
+.cmd-btn:disabled {
+  opacity: 0.48;
   border-style: dashed;
+  cursor: not-allowed;
+}
+.cmd-btn:disabled:hover {
+  transform: none;
+  border-color: var(--border-subtle);
+  background: var(--bg-card);
 }
 @media (max-height: 640px) {
   #modal-overlay { padding: 8px; }
